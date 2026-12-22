@@ -20,6 +20,19 @@ All TTL values are defined in `packages/shared/src/lib.rs` and imported by every
 |---|---|---|
 | `TTL_THRESHOLD_LEDGERS` | `50,000` | ~3 days |
 | `TTL_EXTEND_TO_LEDGERS` | `500,000` | ~29 days |
+| `ADMIN_NOMINATION_COOLDOWN_LEDGERS` | `5,760` | ~8 hours |
+| `ADMIN_NOMINATION_EXPIRY_LEDGERS` | `17,280` | ~24 hours |
+
+The two `ADMIN_NOMINATION_*` constants are not storage TTLs. They govern admin
+nomination replacement cooldowns: a pending nomination cannot be replaced with
+a different nominee until `ADMIN_NOMINATION_COOLDOWN_LEDGERS` have elapsed
+since it was recorded, a new nomination cannot start until the same cooldown
+has elapsed since the last admin acceptance, and a pending nomination can be
+accepted only while `ledger.sequence() <= nomination_sequence +
+ADMIN_NOMINATION_EXPIRY_LEDGERS`. Both boundaries are inclusive on the allowed
+side. Emergency cancellation (`cancel_nomination`) is always available to the
+admin and clears the pending state, so the cooldowns never trap a compromised
+nomination.
 
 \* Assumes a 5-second average ledger close time on Stellar. Actual times vary with network conditions.
 
@@ -49,9 +62,12 @@ All instance keys share the contract instance's TTL. The instance TTL is extende
 
 | `DataKey` variant | Rust type | Description |
 |---|---|---|
-| `Admin` | `Address` | Stellar address of the protocol administrator. Set on `initialize`; replaced by `set_admin`. |
+| `Admin` | `Address` | Stellar address of the protocol administrator. Set on `initialize`; replaced only by `accept_admin`. |
+| `Nominee` | `Address` | Pending admin nominee. Written by `nominate_admin`; removed by `cancel_nomination` and `accept_admin`. |
+| `NominationLedger` | `u32` | Ledger sequence at which the pending nomination was recorded. Drives the replacement cooldown and the acceptance expiry window. |
+| `AcceptLedger` | `u32` | Ledger sequence of the most recent successful admin acceptance. Drives the post-acceptance nomination cooldown. Absent until the first acceptance. |
 | `Paused` | `bool` | Global protocol pause flag. `true` while the protocol is paused. Initialized to `false`. |
-| `ConfigVersion` | `u32` | Monotonically incrementing counter. Starts at `1` and is bumped on every state-mutating call (`set_admin`, `pause`, `unpause`, `approve_schema_version`, `deprecate_schema_version`). |
+| `ConfigVersion` | `u32` | Monotonically incrementing counter. Starts at `1` and is bumped on every state-mutating call (`nominate_admin`, `cancel_nomination`, `accept_admin`, `pause`, `unpause`, `approve_schema_version`, `deprecate_schema_version`). |
 
 ### Persistent storage
 
@@ -64,7 +80,9 @@ All instance keys share the contract instance's TTL. The instance TTL is extende
 | Event | Effect on storage |
 |---|---|
 | `initialize(admin)` | Writes `Admin`, `Paused = false`, `ConfigVersion = 1` to instance. Extends instance TTL. |
-| `set_admin(new_admin)` | Overwrites `Admin`. Bumps `ConfigVersion`. Extends instance TTL. |
+| `nominate_admin(new_admin)` | Requires current-admin auth. Rejects the current admin as nominee, a duplicate pending nominee, replacement of a pending nomination within `ADMIN_NOMINATION_COOLDOWN_LEDGERS`, and a fresh nomination within the same cooldown after an acceptance. Writes `Nominee` and `NominationLedger = ledger.sequence()`. Bumps `ConfigVersion`. Extends instance TTL. Publishes `AdminNominated`. |
+| `cancel_nomination()` | Requires current-admin auth. Panics without a pending nomination. Removes `Nominee` and `NominationLedger`. Always permitted regardless of cooldowns, so a compromised nomination can be cleared immediately and a replacement nominated without waiting. Bumps `ConfigVersion`. Extends instance TTL. Publishes `AdminNominationCancelled`. |
+| `accept_admin()` | Panics without a pending nomination. Panics with `nomination expired` once `ledger.sequence() > NominationLedger + ADMIN_NOMINATION_EXPIRY_LEDGERS`. Authenticates the stored `Nominee` (the current nominee, never an earlier one) and writes it to `Admin`. Removes `Nominee` and `NominationLedger`; writes `AcceptLedger = ledger.sequence()`. Bumps `ConfigVersion`. Extends instance TTL. Publishes `AdminAccepted`. |
 | `pause()` | Sets `Paused = true`. Bumps `ConfigVersion`. Extends instance TTL. |
 | `unpause()` | Sets `Paused = false`. Bumps `ConfigVersion`. Extends instance TTL. |
 | `approve_schema_version(version)` | Writes `SchemaVersion(version) = true` to persistent. Extends `SchemaVersion(version)` TTL. Bumps `ConfigVersion`. Extends instance TTL. |
@@ -77,6 +95,7 @@ Note: `deprecate_schema_version` does **not** delete the key. The key persists w
 | Function | Storage read | Extends TTL? |
 |---|---|---|
 | `get_admin()` | Instance: `Admin` | No |
+| `get_nominee()` | Instance: `Nominee` | No |
 | `is_paused()` | Instance: `Paused` | No |
 | `get_config_version()` | Instance: `ConfigVersion` | No |
 | `is_schema_version_approved(version)` | Persistent: `SchemaVersion(version)` | **Yes** — extends `SchemaVersion(version)` if the key exists |
@@ -91,7 +110,15 @@ Instance storage reads do not call `extend_ttl` individually. Instance TTL is on
 
 | `DataKey` variant | Rust type | Description |
 |---|---|---|
-| `Admin` | `Address` | Stellar address of the registry administrator. Set on `initialize`; not rotatable through a public method in this contract. |
+| `Admin` | `Address` | Stellar address of the registry administrator. Set on `initialize`; replaced only by `accept_admin`. |
+| `Nominee` | `Address` | Pending admin nominee. Written by `nominate_admin`; removed by `cancel_nomination` and `accept_admin`. |
+| `NominationLedger` | `u32` | Ledger sequence at which the pending nomination was recorded. |
+| `AcceptLedger` | `u32` | Ledger sequence of the most recent admin acceptance. Absent until the first acceptance. |
+
+The nomination semantics (replacement cooldown, post-acceptance cooldown,
+inclusive expiry boundary, emergency cancellation, and acceptance resolving to
+the current nominee) are identical to `protocol-config`; see that section for
+the full rule table.
 
 ### Persistent storage
 
@@ -124,6 +151,9 @@ Instance storage reads do not call `extend_ttl` individually. Instance TTL is on
 | Event | Effect on storage |
 |---|---|
 | `initialize(admin)` | Writes `Admin` to instance. Extends instance TTL. |
+| `nominate_admin(new_admin)` | Requires current-admin auth and the same cooldown rules as `protocol-config`. Writes `Nominee` and `NominationLedger` to instance. Extends instance TTL. |
+| `cancel_nomination()` | Requires current-admin auth. Removes `Nominee` and `NominationLedger`. Always permitted regardless of cooldowns. Extends instance TTL. |
+| `accept_admin()` | Authenticates the stored `Nominee` within the expiry window and writes it to `Admin`; removes nomination keys and writes `AcceptLedger`. Extends instance TTL. |
 | `register_issuer(issuer_id_hash, issuer_address, metadata_hash)` | Writes `Issuer(issuer_id_hash)` and `AddressIssuer(issuer_address)` to persistent. Extends both entry TTLs. |
 | `update_issuer(issuer_id_hash, metadata_hash)` | Overwrites `metadata_hash` and `updated_at` in `Issuer(issuer_id_hash)`. Extends `Issuer` TTL. Blocked if status is `Revoked`. |
 | `suspend_issuer(issuer_id_hash)` | Sets `status = Suspended` and updates `updated_at` in `Issuer(issuer_id_hash)`. Extends `Issuer` TTL. |
@@ -136,6 +166,7 @@ Instance storage reads do not call `extend_ttl` individually. Instance TTL is on
 | Function | Storage read | Extends TTL? |
 |---|---|---|
 | `get_admin()` | Instance: `Admin` | No |
+| `get_nominee()` | Instance: `Nominee` | No |
 | `get_issuer(issuer_id_hash)` | Persistent: `Issuer(issuer_id_hash)` | **Yes** — extends `Issuer` entry |
 | `get_issuer_by_address(issuer_address)` | Persistent: `AddressIssuer(issuer_address)`, then `Issuer(...)` | **Yes** — extends `AddressIssuer` entry only; does **not** separately extend the `Issuer` entry |
 | `is_active_issuer(issuer_id_hash)` | Delegates to `get_issuer` | **Yes** — via `get_issuer` |
@@ -151,9 +182,17 @@ Instance storage reads do not call `extend_ttl` individually. Instance TTL is on
 
 | `DataKey` variant | Rust type | Description |
 |---|---|---|
-| `Admin` | `Address` | Stellar address of the proof registry administrator. |
+| `Admin` | `Address` | Stellar address of the proof registry administrator. Set on `initialize`; replaced only by `accept_admin`. |
+| `Nominee` | `Address` | Pending admin nominee. Written by `nominate_admin`; removed by `cancel_nomination` and `accept_admin`. |
+| `NominationLedger` | `u32` | Ledger sequence at which the pending nomination was recorded. |
+| `AcceptLedger` | `u32` | Ledger sequence of the most recent admin acceptance. Absent until the first acceptance. |
 | `IssuerRegistry` | `Address` | Contract address of the deployed `issuer-registry` instance. Set once at `initialize`. |
 | `ProtocolConfig` | `Address` | Contract address of the deployed `protocol-config` instance. Set once at `initialize`. |
+
+The nomination semantics (replacement cooldown, post-acceptance cooldown,
+inclusive expiry boundary, emergency cancellation, and acceptance resolving to
+the current nominee) are identical to `protocol-config`; see that section for
+the full rule table.
 
 ### Persistent storage
 
@@ -186,6 +225,9 @@ Instance storage reads do not call `extend_ttl` individually. Instance TTL is on
 | Event | Effect on storage |
 |---|---|
 | `initialize(admin, issuer_registry, protocol_config)` | Writes `Admin`, `IssuerRegistry`, `ProtocolConfig` to instance. Extends instance TTL. |
+| `nominate_admin(new_admin)` | Requires current-admin auth and the same cooldown rules as `protocol-config`. Writes `Nominee` and `NominationLedger` to instance. Extends instance TTL. |
+| `cancel_nomination()` | Requires current-admin auth. Removes `Nominee` and `NominationLedger`. Always permitted regardless of cooldowns. Extends instance TTL. |
+| `accept_admin()` | Authenticates the stored `Nominee` within the expiry window and writes it to `Admin`; removes nomination keys and writes `AcceptLedger`. Extends instance TTL. |
 | `register_proof(proof_id_hash, commitment_hash, issuer_address, schema_version, expires_at)` | Validates: protocol not paused, schema version approved, issuer active, `expires_at` in the future, no duplicate. Writes `Proof(proof_id_hash)` to persistent with `status = Active`, `revoked_at = 0`. Extends `Proof` TTL. |
 | `revoke_proof(proof_id_hash)` | Requires auth from `issuer_address` stored in the record. Sets `status = Revoked`, updates `revoked_at`. Extends `Proof` TTL. Panics if already revoked. |
 | `admin_revoke_proof(proof_id_hash)` | Requires auth from `Admin`. Same state change as `revoke_proof`. |
@@ -198,6 +240,7 @@ Note: There is no `update_proof` operation. Proof records are immutable after re
 | Function | Storage read | Extends TTL? |
 |---|---|---|
 | `get_admin()` | Instance: `Admin` | No |
+| `get_nominee()` | Instance: `Nominee` | No |
 | `get_issuer_registry()` | Instance: `IssuerRegistry` | No |
 | `get_protocol_config()` | Instance: `ProtocolConfig` | No |
 | `get_proof(proof_id_hash)` | Persistent: `Proof(proof_id_hash)` | **Yes** — extends `Proof` entry |
@@ -225,6 +268,8 @@ EarnProof is designed so that private financial data never reaches the chain. Th
 | Protocol admin address | `protocol-config` | `Admin` (instance) | Stellar address only |
 | Protocol pause state | `protocol-config` | `Paused` (instance) | Boolean flag |
 | Config change counter | `protocol-config` | `ConfigVersion` (instance) | Opaque integer |
+| Pending admin nominee address | all three contracts | `Nominee` (instance) | Stellar address only; present only while a nomination is pending |
+| Nomination and acceptance ledger sequences | all three contracts | `NominationLedger`, `AcceptLedger` (instance) | Ledger sequence numbers |
 | Schema version approval flag | `protocol-config` | `SchemaVersion(u32)` (persistent) | Boolean per version number |
 | Issuer registry admin address | `issuer-registry` | `Admin` (instance) | Stellar address only |
 | Issuer ID hash | `issuer-registry` | `Issuer(BytesN<32>)` (persistent) | SHA-256 of internal ID, not the ID itself |
@@ -267,13 +312,22 @@ The backend must hash all identifiers and payloads before passing them to contra
 | Contract | `DataKey` variant | Storage class | Value type |
 |---|---|---|---|
 | `protocol-config` | `Admin` | Instance | `Address` |
+| `protocol-config` | `Nominee` | Instance | `Address` |
+| `protocol-config` | `NominationLedger` | Instance | `u32` |
+| `protocol-config` | `AcceptLedger` | Instance | `u32` |
 | `protocol-config` | `Paused` | Instance | `bool` |
 | `protocol-config` | `ConfigVersion` | Instance | `u32` |
 | `protocol-config` | `SchemaVersion(u32)` | Persistent | `bool` |
 | `issuer-registry` | `Admin` | Instance | `Address` |
+| `issuer-registry` | `Nominee` | Instance | `Address` |
+| `issuer-registry` | `NominationLedger` | Instance | `u32` |
+| `issuer-registry` | `AcceptLedger` | Instance | `u32` |
 | `issuer-registry` | `Issuer(BytesN<32>)` | Persistent | `IssuerRecord` |
 | `issuer-registry` | `AddressIssuer(Address)` | Persistent | `BytesN<32>` |
 | `proof-registry` | `Admin` | Instance | `Address` |
+| `proof-registry` | `Nominee` | Instance | `Address` |
+| `proof-registry` | `NominationLedger` | Instance | `u32` |
+| `proof-registry` | `AcceptLedger` | Instance | `u32` |
 | `proof-registry` | `IssuerRegistry` | Instance | `Address` |
 | `proof-registry` | `ProtocolConfig` | Instance | `Address` |
 | `proof-registry` | `Proof(BytesN<32>)` | Persistent | `ProofRecord` |

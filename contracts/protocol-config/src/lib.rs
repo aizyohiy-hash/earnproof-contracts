@@ -1,6 +1,9 @@
 #![no_std]
 
-use earnproof_shared::{TTL_EXTEND_TO_LEDGERS, TTL_THRESHOLD_LEDGERS};
+use earnproof_shared::{
+    ADMIN_NOMINATION_COOLDOWN_LEDGERS, ADMIN_NOMINATION_EXPIRY_LEDGERS, TTL_EXTEND_TO_LEDGERS,
+    TTL_THRESHOLD_LEDGERS,
+};
 use soroban_sdk::{contract, contractevent, contractimpl, contracttype, Address, Env};
 
 #[contract]
@@ -9,6 +12,9 @@ pub struct ProtocolConfigContract;
 #[contracttype]
 enum DataKey {
     Admin,
+    Nominee,
+    NominationLedger,
+    AcceptLedger,
     Paused,
     ConfigVersion,
     SchemaVersion(u32),
@@ -20,7 +26,15 @@ pub struct Initialized {
 }
 
 #[contractevent]
-pub struct AdminChanged {
+pub struct AdminNominated {
+    pub nominee: Address,
+}
+
+#[contractevent]
+pub struct AdminNominationCancelled;
+
+#[contractevent]
+pub struct AdminAccepted {
     pub new_admin: Address,
 }
 
@@ -68,12 +82,105 @@ impl ProtocolConfigContract {
             .expect("not initialized")
     }
 
-    pub fn set_admin(env: Env, new_admin: Address) {
+    /// Nominate a new protocol administrator.
+    ///
+    /// Governed by two cooldown rules:
+    ///
+    /// - Replacing a *pending* nomination with a different nominee is blocked
+    ///   until `ADMIN_NOMINATION_COOLDOWN_LEDGERS` have elapsed since that
+    ///   nomination was recorded. This is the anti-churn rule for repeated
+    ///   nominations.
+    /// - Starting a nomination after a successful admin acceptance is blocked
+    ///   until the same cooldown has elapsed since the acceptance.
+    ///
+    /// The cooldown never traps a compromised nomination: the admin can always
+    /// call `cancel_nomination` immediately and then nominate a replacement,
+    /// because cancellation clears the pending state the replacement cooldown
+    /// guards.
+    pub fn nominate_admin(env: Env, new_admin: Address) {
         let admin = Self::get_admin(env.clone());
         Self::require_auth(&admin);
-        env.storage().instance().set(&DataKey::Admin, &new_admin);
+
+        if new_admin == admin {
+            panic!("nominee must differ from current admin");
+        }
+
+        let sequence = env.ledger().sequence();
+
+        if Self::has_nominee(env.clone()) {
+            if new_admin == Self::get_nominee(env.clone()) {
+                panic!("nominee already pending");
+            }
+            let nominated_at = Self::get_nomination_ledger(env.clone());
+            if sequence < nominated_at + ADMIN_NOMINATION_COOLDOWN_LEDGERS {
+                panic!("nomination replacement cooldown active");
+            }
+        } else if let Some(accepted_at) = Self::get_accept_ledger(env.clone()) {
+            if sequence < accepted_at + ADMIN_NOMINATION_COOLDOWN_LEDGERS {
+                panic!("admin acceptance cooldown active");
+            }
+        }
+
+        env.storage().instance().set(&DataKey::Nominee, &new_admin);
+        env.storage()
+            .instance()
+            .set(&DataKey::NominationLedger, &sequence);
         Self::bump_config_version(env.clone());
-        AdminChanged { new_admin }.publish(&env);
+        AdminNominated { nominee: new_admin }.publish(&env);
+    }
+
+    /// Emergency cancellation of a pending nomination.
+    ///
+    /// Always available to the admin regardless of any cooldown, so a
+    /// compromised nomination can never trap protocol governance.
+    pub fn cancel_nomination(env: Env) {
+        let admin = Self::get_admin(env.clone());
+        Self::require_auth(&admin);
+
+        if !Self::has_nominee(env.clone()) {
+            panic!("no pending nomination");
+        }
+
+        env.storage().instance().remove(&DataKey::Nominee);
+        env.storage().instance().remove(&DataKey::NominationLedger);
+        Self::bump_config_version(env.clone());
+        AdminNominationCancelled {}.publish(&env);
+    }
+
+    /// Accept the currently pending nomination.
+    ///
+    /// The nominee stored at acceptance time is the address that must
+    /// authenticate and the address that becomes admin. If the nomination was
+    /// replaced after cooldown, acceptance resolves to the newest nominee, so
+    /// an earlier nominee can never claim admin.
+    pub fn accept_admin(env: Env) {
+        if !Self::has_nominee(env.clone()) {
+            panic!("no pending nomination");
+        }
+
+        let nominee = Self::get_nominee(env.clone());
+        let nominated_at = Self::get_nomination_ledger(env.clone());
+
+        let sequence = env.ledger().sequence();
+        if sequence > nominated_at + ADMIN_NOMINATION_EXPIRY_LEDGERS {
+            panic!("nomination expired");
+        }
+
+        Self::require_auth(&nominee);
+
+        env.storage().instance().set(&DataKey::Admin, &nominee);
+        env.storage().instance().remove(&DataKey::Nominee);
+        env.storage().instance().remove(&DataKey::NominationLedger);
+        env.storage()
+            .instance()
+            .set(&DataKey::AcceptLedger, &sequence);
+        Self::bump_config_version(env.clone());
+        AdminAccepted { new_admin: nominee }.publish(&env);
+    }
+
+    /// Read the pending nominee, if any.
+    pub fn get_nominee(env: Env) -> Address {
+        Self::get_nominee_or_none(env).expect("no pending nomination")
     }
 
     pub fn is_paused(env: Env) -> bool {
@@ -153,6 +260,25 @@ impl ProtocolConfigContract {
         }
     }
 
+    fn has_nominee(env: Env) -> bool {
+        env.storage().instance().has(&DataKey::Nominee)
+    }
+
+    fn get_nominee_or_none(env: Env) -> Option<Address> {
+        env.storage().instance().get(&DataKey::Nominee)
+    }
+
+    fn get_nomination_ledger(env: Env) -> u32 {
+        env.storage()
+            .instance()
+            .get(&DataKey::NominationLedger)
+            .expect("nomination ledger missing")
+    }
+
+    fn get_accept_ledger(env: Env) -> Option<u32> {
+        env.storage().instance().get(&DataKey::AcceptLedger)
+    }
+
     fn bump_config_version(env: Env) {
         let current = Self::get_config_version(env.clone());
         env.storage()
@@ -185,8 +311,14 @@ mod test {
     extern crate std;
 
     use super::{DataKey, ProtocolConfigContract, ProtocolConfigContractClient};
-    use earnproof_shared::TTL_THRESHOLD_LEDGERS;
-    use soroban_sdk::{testutils::storage::Persistent as _, Address, Env};
+    use earnproof_shared::{
+        ADMIN_NOMINATION_COOLDOWN_LEDGERS, ADMIN_NOMINATION_EXPIRY_LEDGERS,
+        TTL_THRESHOLD_LEDGERS,
+    };
+    use soroban_sdk::{
+        testutils::{storage::Persistent as _, Ledger as _},
+        Address, Env,
+    };
 
     const ADMIN: &str = "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR";
 
@@ -255,5 +387,259 @@ mod test {
                     > TTL_THRESHOLD_LEDGERS
             );
         });
+    }
+
+    // ------------------------------------------------------------------
+    // Admin nomination: positive paths
+    // ------------------------------------------------------------------
+
+    const NOMINEE_ONE: &str = "GCATS5YOVB6ROX2WUNKGNQ2MP3GMXDMKSG2O4N5CLX3A6W4PZGZZI55U";
+    const NOMINEE_TWO: &str = "GDWUSKGGFDI4FRXK5EBTRECZSVQSSWJHHJOGH6JWG3AUMFFMQ435DIAG";
+
+    #[test]
+    fn nomination_and_acceptance_replace_admin() {
+        let (_env, client, admin) = setup();
+        let nominee = Address::from_str(&_env, NOMINEE_ONE);
+
+        client.nominate_admin(&nominee);
+        assert_eq!(client.get_nominee(), nominee);
+        assert_eq!(client.get_config_version(), 2);
+
+        client.accept_admin();
+        assert_eq!(client.get_admin(), nominee);
+        assert_ne!(client.get_admin(), admin);
+        assert_eq!(client.get_config_version(), 3);
+    }
+
+    #[test]
+    fn acceptance_targets_current_nominee_after_replacement() {
+        let (env, client, _admin) = setup();
+        let first = Address::from_str(&env, NOMINEE_ONE);
+        let second = Address::from_str(&env, NOMINEE_TWO);
+
+        env.ledger().set_sequence(100);
+        client.nominate_admin(&first);
+
+        env.ledger().set_sequence(100 + ADMIN_NOMINATION_COOLDOWN_LEDGERS);
+        client.nominate_admin(&second);
+
+        client.accept_admin();
+        assert_eq!(client.get_admin(), second);
+    }
+
+    #[test]
+    fn cancellation_allows_immediate_renomination() {
+        let (env, client, _admin) = setup();
+        let first = Address::from_str(&env, NOMINEE_ONE);
+        let second = Address::from_str(&env, NOMINEE_TWO);
+
+        env.ledger().set_sequence(100);
+        client.nominate_admin(&first);
+        client.cancel_nomination();
+
+        // Emergency path: no cooldown waits after a cancellation.
+        client.nominate_admin(&second);
+        assert_eq!(client.get_nominee(), second);
+    }
+
+    #[test]
+    fn expired_nomination_boundary_is_inclusive() {
+        let (env, client, _admin) = setup();
+        let nominee = Address::from_str(&env, NOMINEE_ONE);
+
+        env.ledger().set_sequence(100);
+        client.nominate_admin(&nominee);
+
+        // Exactly at the expiry boundary acceptance still succeeds.
+        env.ledger()
+            .set_sequence(100 + ADMIN_NOMINATION_EXPIRY_LEDGERS);
+        client.accept_admin();
+        assert_eq!(client.get_admin(), nominee);
+    }
+
+    #[test]
+    fn replacement_allowed_at_cooldown_boundary() {
+        let (env, client, _admin) = setup();
+        let first = Address::from_str(&env, NOMINEE_ONE);
+        let second = Address::from_str(&env, NOMINEE_TWO);
+
+        env.ledger().set_sequence(100);
+        client.nominate_admin(&first);
+
+        // Exactly at the cooldown boundary replacement succeeds.
+        env.ledger()
+            .set_sequence(100 + ADMIN_NOMINATION_COOLDOWN_LEDGERS);
+        client.nominate_admin(&second);
+        assert_eq!(client.get_nominee(), second);
+    }
+
+    #[test]
+    fn new_nomination_allowed_at_post_acceptance_boundary() {
+        let (env, client, _admin) = setup();
+        let first = Address::from_str(&env, NOMINEE_ONE);
+        let second = Address::from_str(&env, NOMINEE_TWO);
+
+        env.ledger().set_sequence(100);
+        client.nominate_admin(&first);
+        client.accept_admin();
+
+        // Admin is now the former nominee; auth is mocked for everyone.
+        env.ledger()
+            .set_sequence(100 + ADMIN_NOMINATION_COOLDOWN_LEDGERS);
+        client.nominate_admin(&second);
+        assert_eq!(client.get_nominee(), second);
+    }
+
+    // ------------------------------------------------------------------
+    // Admin nomination: negative paths
+    // ------------------------------------------------------------------
+
+    #[test]
+    #[should_panic(expected = "nominee must differ from current admin")]
+    fn rejects_nominating_current_admin() {
+        let (_env, client, admin) = setup();
+        client.nominate_admin(&admin);
+    }
+
+    #[test]
+    #[should_panic(expected = "nominee already pending")]
+    fn rejects_duplicate_pending_nominee() {
+        let (env, client, _admin) = setup();
+        let nominee = Address::from_str(&env, NOMINEE_ONE);
+
+        client.nominate_admin(&nominee);
+        client.nominate_admin(&nominee);
+    }
+
+    #[test]
+    #[should_panic(expected = "nomination replacement cooldown active")]
+    fn rejects_replacement_within_cooldown() {
+        let (env, client, _admin) = setup();
+        let first = Address::from_str(&env, NOMINEE_ONE);
+        let second = Address::from_str(&env, NOMINEE_TWO);
+
+        env.ledger().set_sequence(100);
+        client.nominate_admin(&first);
+
+        env.ledger()
+            .set_sequence(100 + ADMIN_NOMINATION_COOLDOWN_LEDGERS - 1);
+        client.nominate_admin(&second);
+    }
+
+    #[test]
+    #[should_panic(expected = "admin acceptance cooldown active")]
+    fn rejects_renomination_within_post_acceptance_cooldown() {
+        let (env, client, _admin) = setup();
+        let first = Address::from_str(&env, NOMINEE_ONE);
+        let second = Address::from_str(&env, NOMINEE_TWO);
+
+        env.ledger().set_sequence(100);
+        client.nominate_admin(&first);
+        client.accept_admin();
+
+        env.ledger()
+            .set_sequence(100 + ADMIN_NOMINATION_COOLDOWN_LEDGERS - 1);
+        client.nominate_admin(&second);
+    }
+
+    #[test]
+    #[should_panic(expected = "nomination expired")]
+    fn rejects_acceptance_after_expiry_boundary() {
+        let (env, client, _admin) = setup();
+        let nominee = Address::from_str(&env, NOMINEE_ONE);
+
+        env.ledger().set_sequence(100);
+        client.nominate_admin(&nominee);
+
+        env.ledger()
+            .set_sequence(100 + ADMIN_NOMINATION_EXPIRY_LEDGERS + 1);
+        client.accept_admin();
+    }
+
+    #[test]
+    #[should_panic(expected = "no pending nomination")]
+    fn rejects_acceptance_without_nomination() {
+        let (_env, client, _admin) = setup();
+        client.accept_admin();
+    }
+
+    #[test]
+    #[should_panic(expected = "no pending nomination")]
+    fn rejects_cancellation_without_nomination() {
+        let (_env, client, _admin) = setup();
+        client.cancel_nomination();
+    }
+
+    #[test]
+    #[should_panic(expected = "no pending nomination")]
+    fn rejects_nominee_read_without_nomination() {
+        let (_env, client, _admin) = setup();
+        client.get_nominee();
+    }
+
+    // ------------------------------------------------------------------
+    // Admin nomination: authorization targets
+    // ------------------------------------------------------------------
+
+    fn auth_setup() -> (Env, ProtocolConfigContractClient<'static>, Address, Address) {
+        let env = Env::default();
+        let admin = Address::from_str(&env, ADMIN);
+        let nominee = Address::from_str(&env, NOMINEE_ONE);
+
+        env.mock_auths(&[admin.clone()]);
+        let contract_id = env.register(ProtocolConfigContract, ());
+        let client = ProtocolConfigContractClient::new(&env, &contract_id);
+        client.initialize(&admin);
+
+        (env, client, admin, nominee)
+    }
+
+    #[test]
+    #[should_panic]
+    fn nomination_requires_admin_authorization() {
+        let (env, client, _admin, nominee) = auth_setup();
+
+        // Only the nominee is authenticated, so the admin's require_auth
+        // inside nominate_admin fails.
+        env.mock_auths(&[nominee.clone()]);
+        client.nominate_admin(&nominee);
+    }
+
+    #[test]
+    #[should_panic]
+    fn acceptance_requires_nominee_authorization() {
+        let (env, client, admin, nominee) = auth_setup();
+
+        env.mock_auths(&[admin.clone()]);
+        client.nominate_admin(&nominee);
+
+        // Only the admin is authenticated, so the nominee's require_auth
+        // inside accept_admin fails.
+        env.mock_auths(&[admin.clone()]);
+        client.accept_admin();
+    }
+
+    #[test]
+    #[should_panic]
+    fn cancellation_requires_admin_authorization() {
+        let (env, client, admin, nominee) = auth_setup();
+
+        env.mock_auths(&[admin.clone()]);
+        client.nominate_admin(&nominee);
+
+        env.mock_auths(&[nominee.clone()]);
+        client.cancel_nomination();
+    }
+
+    #[test]
+    fn acceptance_succeeds_when_nominee_authenticated() {
+        let (env, client, admin, nominee) = auth_setup();
+
+        env.mock_auths(&[admin.clone()]);
+        client.nominate_admin(&nominee);
+
+        env.mock_auths(&[admin.clone(), nominee.clone()]);
+        client.accept_admin();
+        assert_eq!(client.get_admin(), nominee);
     }
 }

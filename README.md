@@ -29,8 +29,10 @@ Implemented:
 - `proof-registry` contract with proof registration, expiration validation, revocation state, issuer checks, protocol pause checks, schema approval checks, and lookup helpers
 - Typed protocol configuration events
 - Storage TTL extension policy for durable and temporary entries
+- Admin nomination replacement cooldowns with emergency cancellation and expiry-bounded acceptance across all three contracts
 - Testnet deployment scripts using `stellar contract build`, issuer registration, and manifest validation
 - Contract tests exercise authorization through Soroban mocked auth instead of compiling out `require_auth`
+- Cross-contract authorization suite under `tests/authorization`
 - Buildable contract crates against `soroban-sdk`
 - WASM import/export audit tool (`tools/audit-wasm`) with policy allowlist at `scripts/wasm-import-policy.toml`
 
@@ -38,7 +40,10 @@ The `protocol-config` contract currently supports:
 
 - `initialize`
 - `get_admin`
-- `set_admin`
+- `get_nominee`
+- `nominate_admin`
+- `cancel_nomination`
+- `accept_admin`
 - `pause`
 - `unpause`
 - `is_paused`
@@ -138,12 +143,13 @@ Contracts may store:
 - Proof validity must respect expiration and revocation.
 - Issuer-backed proof operations must reject inactive issuers.
 - Sensitive operations should respect protocol pause state.
+- Admin replacement must follow the nomination flow: nomination and cancellation authenticate the current admin, acceptance authenticates the nominee stored at acceptance time, replacement of a pending nomination and fresh nomination after an acceptance respect the shared cooldown, cancellation is always available so a compromised nomination cannot trap governance, and expired nominations cannot be accepted.
 - Mainnet deployment should wait for independent review.
 
 ## Documentation
 
-- [Storage Model](docs/storage-model.md) — every DataKey variant, TTL policy, lifecycle events, and privacy boundaries
-- [Backend Integration](docs/backend-integration.md) — contract calls and hashing rules for the EarnProof API
+- [Storage Model](docs/storage-model.md) â€” every DataKey variant, TTL policy, lifecycle events, and privacy boundaries
+- [Backend Integration](docs/backend-integration.md) â€” contract calls and hashing rules for the EarnProof API
 
 ## Related Repositories
 

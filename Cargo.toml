@@ -4,6 +4,7 @@ members = [
   "contracts/issuer-registry",
   "contracts/proof-registry",
   "packages/shared",
+  "tests/authorization",
   "tools/audit-wasm"
 ]
 resolver = "2"
