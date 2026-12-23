@@ -13,7 +13,8 @@ use earnproof_shared::{
     MigrationStatus, PendingIssuerAssuranceDowngrade, RotationRecord, SigningKeyCommitment,
     SigningKeyLifecycleRecord,
     SigningKeyLifecycleTransition, TtlStatus, UpgradeApproval, UpgradeReceipt,
-    ADMIN_TRANSFER_EXPIRY_LEDGERS, ISSUER_ASSURANCE_COMMITMENT_VERSION,
+    ADMIN_NOMINATION_COOLDOWN_LEDGERS, ADMIN_TRANSFER_EXPIRY_LEDGERS,
+    ISSUER_ASSURANCE_COMMITMENT_VERSION,
     ISSUER_ASSURANCE_HISTORY_CAPACITY, ISSUER_REGISTRY_INTERFACE_VERSION,
     ISSUER_REVOCATION_TOMBSTONE_VERSION, MAX_ASSURANCE_DOWNGRADE_COOLDOWN_LEDGERS,
     MAX_GOVERNANCE_ROLE_ACTIVATION_DELAY_LEDGERS,
@@ -73,6 +74,7 @@ enum DataKey {
     PendingAdmin,
     PendingAdminNominatedAt,
     PendingAdminExpiresAt,
+    LastAdminAcceptedAt,
     LatestUpgradeReceipt,
     /// Upgrade approval with temporal metadata (timelock and expiry).
     UpgradeApproval,
@@ -780,6 +782,36 @@ impl IssuerRegistryContract {
         Self::require_auth(&admin);
 
         let nominated_at = env.ledger().sequence();
+        if new_admin == admin {
+            return Err(ContractError::InvalidInput);
+        }
+        if let Some(pending_admin) = env.storage().instance().get::<_, Address>(&DataKey::PendingAdmin) {
+            if pending_admin == new_admin {
+                return Err(ContractError::AlreadyExists);
+            }
+            let previous_nomination: u32 = env
+                .storage()
+                .instance()
+                .get(&DataKey::PendingAdminNominatedAt)
+                .ok_or(ContractError::InvalidState)?;
+            let replacement_at = previous_nomination
+                .checked_add(ADMIN_NOMINATION_COOLDOWN_LEDGERS)
+                .ok_or(ContractError::InvalidTimingConfig)?;
+            if nominated_at < replacement_at {
+                return Err(ContractError::InvalidState);
+            }
+        } else if let Some(accepted_at) = env
+            .storage()
+            .instance()
+            .get::<_, u32>(&DataKey::LastAdminAcceptedAt)
+        {
+            let next_nomination_at = accepted_at
+                .checked_add(ADMIN_NOMINATION_COOLDOWN_LEDGERS)
+                .ok_or(ContractError::InvalidTimingConfig)?;
+            if nominated_at < next_nomination_at {
+                return Err(ContractError::InvalidState);
+            }
+        }
         let expires_at = nominated_at
             .checked_add(ADMIN_TRANSFER_EXPIRY_LEDGERS)
             .ok_or(ContractError::InvalidTimingConfig)?;
@@ -812,6 +844,9 @@ impl IssuerRegistryContract {
         env.storage()
             .instance()
             .set(&DataKey::Admin, &pending_admin);
+        env.storage()
+            .instance()
+            .set(&DataKey::LastAdminAcceptedAt, &env.ledger().sequence());
         Self::clear_admin_nomination(&env);
 
         AdminTransferAccepted {
@@ -839,6 +874,17 @@ impl IssuerRegistryContract {
         }
         .publish(&env);
         Ok(())
+    }
+
+    pub fn cancel_nomination(env: Env) -> Result<(), ContractError> {
+        Self::cancel_admin_transfer(env)
+    }
+
+    pub fn get_nominee(env: Env) -> Result<Address, ContractError> {
+        env.storage()
+            .instance()
+            .get(&DataKey::PendingAdmin)
+            .ok_or(ContractError::NotFound)
     }
 
     pub fn get_admin_transfer_status(env: Env) -> AdminTransferStatus {

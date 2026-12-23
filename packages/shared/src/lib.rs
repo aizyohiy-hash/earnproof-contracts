@@ -124,6 +124,11 @@ pub const UPGRADE_APPROVAL_EXPIRY_LEDGERS: u32 = 518_400;
 /// Maximum lifetime of an administrator transfer nomination. A nomination is
 /// valid in `[nominated_at_ledger, expires_at_ledger)`.
 pub const ADMIN_TRANSFER_EXPIRY_LEDGERS: u32 = 120_960;
+/// Minimum delay before replacing a pending admin nomination or nominating
+/// again after an accepted transfer.
+pub const ADMIN_NOMINATION_COOLDOWN_LEDGERS: u32 = 5_760;
+/// Compatibility name used by nomination flows and cross-contract tests.
+pub const ADMIN_NOMINATION_EXPIRY_LEDGERS: u32 = ADMIN_TRANSFER_EXPIRY_LEDGERS;
 /// Maximum number of distinct signers in a critical-action approval policy.
 pub const MAX_CRITICAL_ACTION_SIGNERS: u32 = 16;
 /// Maximum lifetime of a critical-action proposal, in ledgers.
