@@ -155,7 +155,7 @@ pub struct ErrorSpec {
 }
 
 /// Every published error, ordered by code.
-pub const ERROR_CATALOG: [ErrorSpec; 70] = [
+pub const ERROR_CATALOG: [ErrorSpec; 78] = [
     ErrorSpec {
         code: 1,
         name: "AlreadyInitialized",
@@ -1079,6 +1079,18 @@ pub const ERROR_CATALOG: [ErrorSpec; 70] = [
         remediation: "Query the domain on the contract that emits it: config-change and pause acknowledgements on protocol-config, consent withdrawals on proof-registry.",
         http_status: 400,
         client_message: "Event domain is not supported",
+    },
+    ErrorSpec {
+        code: 339,
+        name: "StalePolicyVersion",
+        enum_name: "ProofError",
+        domain: Domain::ProofRegistry,
+        status: Status::Returned,
+        cause: "Caller supplied a revocation policy version that does not match the registry's current policy version.",
+        retry: Retry::AfterCallerChange,
+        remediation: "Read the current policy version and retry with the matching version.",
+        http_status: 409,
+        client_message: "Policy version is stale",
     },
 ];
 
