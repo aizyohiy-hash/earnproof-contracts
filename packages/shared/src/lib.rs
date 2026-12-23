@@ -36,9 +36,9 @@ pub use build_features::{
     BUILD_FLAG_DEBUG_ASSERTIONS, BUILD_FLAG_UPGRADE_STUBBED, KNOWN_BUILD_FLAGS_V1,
 };
 pub use capabilities::{
-    capabilities_are_additive, capabilities_are_valid, capability_bit,
-    capability_report, capability_transition_is_allowed, classify_capability_transition,
-    has_capability, CapabilityTransition, ContractCapabilities, CAPABILITY_BITMAP_VERSION,
+    capabilities_are_additive, capabilities_are_valid, capability_bit, capability_report,
+    capability_transition_is_allowed, classify_capability_transition, has_capability,
+    CapabilityTransition, ContractCapabilities, CAPABILITY_BITMAP_VERSION,
     ISSUER_REGISTRY_CAPABILITIES, PROOF_REGISTRY_CAPABILITIES, PROTOCOL_CONFIG_CAPABILITIES,
 };
 pub use decommission::{
@@ -49,12 +49,6 @@ pub use decommission::{
 pub use deployment_identity::{
     dependency_identity_matches, deployment_identity, deployment_identity_commitment,
     is_valid_deployment_domain, DeploymentIdentity, DEPLOYMENT_IDENTITY_VERSION,
-};
-pub use storage_layout::{
-    is_reviewed_layout_migration, next_layout_step, storage_layout_status,
-    StorageLayoutCompatibility, StorageLayoutStatus, ISSUER_REGISTRY_STORAGE_LAYOUT,
-    LEGACY_STORAGE_LAYOUT, PROOF_REGISTRY_STORAGE_LAYOUT, PROTOCOL_CONFIG_STORAGE_LAYOUT,
-    STORAGE_LAYOUT_STATUS_VERSION,
 };
 pub use migration_state_roots::{
     advance_migration_roots, begin_migration_roots, complete_migration_roots,
@@ -73,6 +67,12 @@ pub use privileged_rate_limits::{
     PrivilegedLedgerUsage, PrivilegedOperation, PrivilegedRateLimitError,
     PrivilegedRateLimitPolicy, DEFAULT_PRIVILEGED_OPERATION_LIMIT, DEFAULT_PRIVILEGED_TOTAL_LIMIT,
     MAX_PRIVILEGED_LIMIT_PER_LEDGER, PRIVILEGED_RATE_LIMIT_VERSION,
+};
+pub use storage_layout::{
+    is_reviewed_layout_migration, next_layout_step, storage_layout_status,
+    StorageLayoutCompatibility, StorageLayoutStatus, ISSUER_REGISTRY_STORAGE_LAYOUT,
+    LEGACY_STORAGE_LAYOUT, PROOF_REGISTRY_STORAGE_LAYOUT, PROTOCOL_CONFIG_STORAGE_LAYOUT,
+    STORAGE_LAYOUT_STATUS_VERSION,
 };
 pub use storage_namespace_versions::{
     begin_namespace_advance, complete_namespace_advance, storage_namespace_status,
@@ -294,7 +294,11 @@ pub struct HistoryEnvelope {
     pub total_records: u32,
 }
 
-pub fn make_query_envelope_header(env: &Env, config_version: u32, successor_epoch: u64) -> QueryEnvelopeHeader {
+pub fn make_query_envelope_header(
+    env: &Env,
+    config_version: u32,
+    successor_epoch: u64,
+) -> QueryEnvelopeHeader {
     QueryEnvelopeHeader {
         schema_version: QUERY_ENVELOPE_SCHEMA_VERSION,
         contract_address: env.current_contract_address(),
@@ -343,6 +347,44 @@ pub const EVIDENCE_BUNDLE_COMMITMENT_VERSION: u32 = 1;
 
 /// Current encoding version for governed proof-dispute filing windows.
 pub const DISPUTE_FILING_POLICY_VERSION: u32 = 1;
+
+/// Authorization expiration safety margin (issue #407).
+///
+/// Assumption/defaults (recorded): default 720 ledgers, min 1, max 7200.
+/// Contracts cannot inspect Soroban auth-entry expiration from contract code;
+/// this margin is enforced only for contract-controlled time-limited operation
+/// windows (proposal/approval/nomination expiries) at creation time.
+pub const DEFAULT_AUTH_EXPIRATION_SAFETY_MARGIN_LEDGERS: u32 = 720;
+pub const MIN_AUTH_EXPIRATION_SAFETY_MARGIN_LEDGERS: u32 = 1;
+pub const MAX_AUTH_EXPIRATION_SAFETY_MARGIN_LEDGERS: u32 = 7_200;
+
+pub fn validate_auth_expiration_safety_margin(margin: u32) -> Result<(), ContractError> {
+    if !(MIN_AUTH_EXPIRATION_SAFETY_MARGIN_LEDGERS..=MAX_AUTH_EXPIRATION_SAFETY_MARGIN_LEDGERS)
+        .contains(&margin)
+    {
+        return Err(ContractError::InvalidTimingConfig);
+    }
+    Ok(())
+}
+
+/// Rejects a contract-created deadline that is at or inside the unsafe margin.
+/// `deadline_ledger` is the first/last ledger boundary used by existing
+/// `is_reached` semantics (deadline reached at/after this ledger).
+pub fn ensure_deadline_outside_auth_expiration_margin(
+    current_ledger: u32,
+    deadline_ledger: u32,
+    margin_ledgers: u32,
+) -> Result<(), ContractError> {
+    validate_auth_expiration_safety_margin(margin_ledgers)?;
+    let min_deadline = current_ledger
+        .checked_add(margin_ledgers)
+        .ok_or(ContractError::InvalidTimingConfig)?;
+    // reject at or below the margin before any state change
+    if deadline_ledger <= min_deadline {
+        return Err(ContractError::InvalidTimingConfig);
+    }
+    Ok(())
+}
 
 /// Governed, fixed-size issuance policy for one schema version.
 #[contracttype]
@@ -396,32 +438,10 @@ pub struct GenesisRecord {
     pub initialized_at_ledger: u32,
 }
 
-/// Bounded record of an auxiliary proof payload accepted alongside a
-/// registration. Only the length and a commitment hash are kept on-chain;
-/// the raw payload itself is never stored, so resource use stays bounded
-/// regardless of the configured schema limit.
+/// Record for an auxiliary payload commitment stored alongside a proof.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
-// Added ProofRegistrationInput struct for batch registration
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ProofRegistrationInput {
-    pub proof_id_hash: BytesN<32>,
-    pub commitment_hash: BytesN<32>,
-    pub issuer_address: Address,
-    pub schema_version: u32,
-    pub expires_at: u64,
-    pub predecessor_id_hash: Option<BytesN<32>>,
-    pub proof_type: BytesN<32>,
-}
-
-// Original ProofPayloadRecord definition follows
 pub struct ProofPayloadRecord {
-    /// Length in bytes of the auxiliary payload supplied at registration.
-    pub payload_len: u32,
-    /// SHA-256 hash of the auxiliary payload.
-    pub payload_hash: BytesN<32>,
-}
     /// Length in bytes of the auxiliary payload supplied at registration.
     pub payload_len: u32,
     /// SHA-256 hash of the auxiliary payload.
@@ -446,6 +466,49 @@ pub struct EvidenceBundleCommitment {
     pub version: u32,
     pub algorithm: u32,
     pub hash: BytesN<32>,
+}
+
+/// Soroban-contracttype-safe optional evidence bundle commitment.
+///
+/// Why not `Option<EvidenceBundleCommitment>`?
+/// On `soroban-sdk = 27.0.0` with `testutils` enabled, `#[contracttype]`
+/// structs containing `Option<custom contracttype>` fail to compile in test
+/// builds (E0277: missing `ScVal` conversion for the Option inner type).
+/// `cargo check --lib` may pass but `--tests/--all-targets` does not, which
+/// breaks workspace CI. A custom enum compiles in both lib and test builds and
+/// keeps the same on-chain meaning (absent/present).
+///
+/// Format/API note: this is a stored/XDR format choice for fields that carry an
+/// optional evidence bundle. It is layout-compatible between test and wasm
+/// builds because the same type is used in both. If a deployment already stored
+/// `Option<EvidenceBundleCommitment>` for these fields, a migration would be
+/// required before upgrading (none known; develop was not buildable/deployed in
+/// this state).
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum MaybeEvidenceBundle {
+    None,
+    Some(EvidenceBundleCommitment),
+}
+
+impl MaybeEvidenceBundle {
+    pub fn is_some(&self) -> bool {
+        matches!(self, MaybeEvidenceBundle::Some(_))
+    }
+
+    pub fn into_option(self) -> Option<EvidenceBundleCommitment> {
+        match self {
+            MaybeEvidenceBundle::Some(b) => Option::Some(b),
+            MaybeEvidenceBundle::None => Option::None,
+        }
+    }
+
+    pub fn from_option(opt: Option<EvidenceBundleCommitment>) -> Self {
+        match opt {
+            Option::Some(b) => MaybeEvidenceBundle::Some(b),
+            Option::None => MaybeEvidenceBundle::None,
+        }
+    }
 }
 
 /// Immutable lifecycle timestamp used as the origin of a dispute filing window.
@@ -989,29 +1052,56 @@ pub fn compute_invariant_checkpoint_receipt_hash(
     failure_reason: &Symbol,
 ) -> BytesN<32> {
     let mut payload = soroban_sdk::Bytes::new(env);
-    
+
     // Domain separation: network ID and contract address
-    payload.append(&env.ledger().network_id().into());
+    payload.append(&soroban_sdk::Bytes::from_array(
+        env,
+        &env.ledger().network_id().to_array(),
+    ));
     payload.append(&env.current_contract_address().to_xdr(env));
-    
+
     // Version header
-    payload.extend_from_array(&INVARIANT_CHECKPOINT_RECEIPT_VERSION.to_be_bytes());
-    
+    payload.append(&soroban_sdk::Bytes::from_array(
+        env,
+        &INVARIANT_CHECKPOINT_RECEIPT_VERSION.to_be_bytes(),
+    ));
+
     // Core fields
-    payload.extend_from_array(wasm_hash.as_ref());
-    payload.extend_from_array(&source_layout_version.to_be_bytes());
-    payload.extend_from_array(&target_layout_version.to_be_bytes());
-    payload.extend_from_array(&source_config_version.to_be_bytes());
-    payload.extend_from_array(&target_config_version.to_be_bytes());
-    
+    payload.append(&soroban_sdk::Bytes::from_array(env, &wasm_hash.to_array()));
+    payload.append(&soroban_sdk::Bytes::from_array(
+        env,
+        &source_layout_version.to_be_bytes(),
+    ));
+    payload.append(&soroban_sdk::Bytes::from_array(
+        env,
+        &target_layout_version.to_be_bytes(),
+    ));
+    payload.append(&soroban_sdk::Bytes::from_array(
+        env,
+        &source_config_version.to_be_bytes(),
+    ));
+    payload.append(&soroban_sdk::Bytes::from_array(
+        env,
+        &target_config_version.to_be_bytes(),
+    ));
+
     // Execution context
-    payload.extend_from_array(&execution_ledger.to_be_bytes());
-    payload.extend_from_array(&execution_timestamp.to_be_bytes());
-    
+    payload.append(&soroban_sdk::Bytes::from_array(
+        env,
+        &execution_ledger.to_be_bytes(),
+    ));
+    payload.append(&soroban_sdk::Bytes::from_array(
+        env,
+        &execution_timestamp.to_be_bytes(),
+    ));
+
     // Result binding
-    payload.extend_from_array(&invariant_result_status.to_be_bytes());
-    payload.extend_from_array(failure_reason.to_xdr(env).as_ref());
-    
+    payload.append(&soroban_sdk::Bytes::from_array(
+        env,
+        &invariant_result_status.to_be_bytes(),
+    ));
+    payload.append(&failure_reason.to_xdr(env));
+
     // Finalize: SHA-256 hash
     env.crypto().sha256(&payload).into()
 }
@@ -1346,6 +1436,9 @@ pub enum ProofError {
     InvalidConsentWithdrawalReason = 331,
     /// The requested event domain is not reported by this contract.
     UnsupportedEventDomain = 332,
+    /// Caller pinned a revocation policy version that does not match the
+    /// registry's current version.
+    StalePolicyVersion = 339,
     /// The evidence bundle algorithm or encoding version is unsupported.
     EvidenceBundleUnsupported = 333,
     /// The evidence bundle commitment hash is all zeros.
@@ -1692,7 +1785,7 @@ pub struct SchemaActivationNotice {
     pub schema_version: u32,
     pub proposed_at: u64,
     pub activates_at: u64,
-    pub evidence_bundle: Option<EvidenceBundleCommitment>,
+    pub evidence_bundle: MaybeEvidenceBundle,
     pub minimum_notice_seconds: u64,
 }
 
@@ -1912,29 +2005,31 @@ pub struct MultiActionProposal {
 
 /// Validates that a batch is within acceptable bounds.
 pub fn is_valid_multi_action_batch(batch: &MultiActionBatch) -> bool {
-    let len = batch.actions.len() as u32;
-    
+    let len = batch.actions.len();
     if len == 0 || len > MAX_BATCH_ACTIONS {
         return false;
     }
-    
-    let mut seen_categories: Vec<CriticalActionCategory> = Vec::new();
+    // no duplicate categories; no replacement actions in a batch
     for i in 0..len {
-        if let Some(action) = batch.actions.get(i as usize) {
-            let category = action.category();
-            if matches!(category, CriticalActionCategory::ProtocolConfigReplacement | 
-                                  CriticalActionCategory::IssuerRegistryReplacement) {
-                return false;
-            }
-            for seen_cat in &seen_categories {
-                if *seen_cat == category {
+        let Some(action) = batch.actions.get(i) else {
+            return false;
+        };
+        let category = action.category();
+        if matches!(
+            category,
+            CriticalActionCategory::ProtocolConfigReplacement
+                | CriticalActionCategory::IssuerRegistryReplacement
+        ) {
+            return false;
+        }
+        for j in 0..i {
+            if let Some(prev) = batch.actions.get(j) {
+                if prev.category() == category {
                     return false;
                 }
             }
-            let _ = seen_categories.push_back(category);
         }
     }
-    
     true
 }
 
@@ -2124,16 +2219,18 @@ pub fn signed_intent_domain(
     operation: &Symbol,
     contract_version: u32,
 ) -> BytesN<32> {
-    env.crypto().sha256(
-        &(
-            Symbol::new(env, "earnproof_signed_intent"),
-            env.current_contract_address(),
-            interface_version,
-            operation.clone(),
-            contract_version,
+    env.crypto()
+        .sha256(
+            &(
+                Symbol::new(env, "earnproof_signed_intent"),
+                env.current_contract_address(),
+                interface_version,
+                operation.clone(),
+                contract_version,
+            )
+                .to_xdr(env),
         )
-            .to_xdr(env),
-    )
+        .into()
 }
 
 /// Event domains for which a contract reports a sequence range. Every event
@@ -2617,6 +2714,9 @@ pub struct ProofRecord {
     /// field is fixed at registration and is never mutated afterward ? there
     /// is no operation that moves it, earlier or later.
     pub activates_at: u64,
+    /// Committed off-chain evidence bundle. Absent until
+    /// `commit_evidence_bundle` is called; never cleared after that.
+    pub evidence_bundle: MaybeEvidenceBundle,
 }
 
 /// The full validity state of a proof, distinguishing every reason a proof
@@ -2839,7 +2939,7 @@ pub struct ArchivedProofRecord {
     pub schema_version: u32,
     pub expired_at: u64,
     pub archived_at: u64,
-    pub evidence_bundle: Option<EvidenceBundleCommitment>,
+    pub evidence_bundle: MaybeEvidenceBundle,
 }
 
 /// On-chain record of an approved-but-not-yet-executed contract upgrade,

@@ -10,6 +10,9 @@ mod contract_compatibility;
 mod assurance_levels;
 
 #[cfg(test)]
+mod unknown_enum_discriminants;
+
+#[cfg(test)]
 mod governance_receipts;
 
 #[cfg(test)]

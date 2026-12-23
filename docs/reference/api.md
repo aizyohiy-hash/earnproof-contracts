@@ -97,9 +97,10 @@
 - Parameters: `env: Env`
 - Result: `Result<(), ContractError>`
 - Authorization: current admin
-- Storage effect: documented in lifecycle specification
-- Event effect: none unless documented in lifecycle specification
-- Failure atomicity: Soroban invocation rollback
+- Storage effect: clears pending admin nomination state only when a `Pending` nomination exists.
+- Event effect: emits `AdminTransferCancelled` on successful cancel only.
+- Failure atomicity: Soroban invocation rollback; no state/event mutation on failure.
+- Deterministic errors: `NotFound` when no nomination exists or on replay after successful cancellation; `AdminNominationExpired` when nomination is expired (use `cleanup_expired_admin_transfer`).
 - Source: `contracts/issuer-registry/src/lib.rs`
 
 ## issuer-registry::cancel_issuer_address_rotation
@@ -1127,9 +1128,10 @@
 - Parameters: `env: Env`
 - Result: `Result<(), ContractError>`
 - Authorization: current admin
-- Storage effect: documented in lifecycle specification
-- Event effect: none unless documented in lifecycle specification
-- Failure atomicity: Soroban invocation rollback
+- Storage effect: clears pending admin nomination state only when a `Pending` nomination exists.
+- Event effect: emits `AdminTransferCancelled` on successful cancel only.
+- Failure atomicity: Soroban invocation rollback; no state/event mutation on failure.
+- Deterministic errors: `NotFound` when no nomination exists or on replay after successful cancellation; `AdminNominationExpired` when nomination is expired (use `cleanup_expired_admin_transfer`).
 - Source: `contracts/proof-registry/src/lib.rs`
 
 ## proof-registry::cleanup_expired_admin_transfer
@@ -2127,9 +2129,10 @@
 - Parameters: `env: Env`
 - Result: `Result<(), ContractError>`
 - Authorization: current admin
-- Storage effect: documented in lifecycle specification
-- Event effect: none unless documented in lifecycle specification
-- Failure atomicity: Soroban invocation rollback
+- Storage effect: clears pending admin nomination state only when a `Pending` nomination exists.
+- Event effect: emits `AdminTransferCancelled` on successful cancel only.
+- Failure atomicity: Soroban invocation rollback; no state/event mutation on failure.
+- Deterministic errors: `NotFound` when no nomination exists or on replay after successful cancellation; `AdminNominationExpired` when nomination is expired (use `cleanup_expired_admin_transfer`).
 - Source: `contracts/protocol-config/src/lib.rs`
 
 ## protocol-config::cancel_critical_action

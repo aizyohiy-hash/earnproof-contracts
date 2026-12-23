@@ -1,17 +1,18 @@
 #![no_std]
 
 use earnproof_shared::{
-    deadlines::is_reached,
-    build_feature_flags, build_features, BuildFeatures,
-    AdminTransferState, AdminTransferStatus, CompromisedSigningKeyRecord, ContractError,
-    signed_intent_domain,
-    GenesisRecord, GovernanceAssignmentState, GovernanceRole, GovernanceRoleAssignment,
-    GovernanceRoleState, InterfaceVersion, IssuerAssuranceLevelCommitment, IssuerError,
+    build_feature_flags, build_features, compute_invariant_checkpoint_receipt_hash,
+    deadlines::is_reached, signed_intent_domain, AdminTransferState, AdminTransferStatus,
+    BuildFeatures, CompromisedSigningKeyRecord, ContractError, GenesisRecord,
+    GovernanceAssignmentState, GovernanceRole, GovernanceRoleAssignment, GovernanceRoleState,
+    InterfaceVersion, InvariantCheckpointReceipt, IssuerAssuranceLevelCommitment, IssuerError,
     IssuerPolicyCommitments, IssuerQueryStatus, IssuerRecord, IssuerRevocationResult,
     IssuerRevocationState, IssuerRevocationTombstone, IssuerStatus, IssuerStatusResult,
     MigrationStatus, RotationRecord, SigningKeyCommitment, SigningKeyLifecycleRecord,
     SigningKeyLifecycleTransition, TtlStatus, UpgradeApproval, UpgradeReceipt,
-    ADMIN_TRANSFER_EXPIRY_LEDGERS, ISSUER_ASSURANCE_COMMITMENT_VERSION,
+    ADMIN_TRANSFER_EXPIRY_LEDGERS, INVARIANT_CHECKPOINT_BUFFER_SIZE,
+    INVARIANT_CHECKPOINT_RECEIPT_VERSION, INVARIANT_STATUS_BLOCKED, INVARIANT_STATUS_FAILED,
+    INVARIANT_STATUS_PASSED, ISSUER_ASSURANCE_COMMITMENT_VERSION,
     ISSUER_ASSURANCE_HISTORY_CAPACITY, ISSUER_REGISTRY_INTERFACE_VERSION,
     ISSUER_REVOCATION_TOMBSTONE_VERSION, MAX_GOVERNANCE_ROLE_ACTIVATION_DELAY_LEDGERS,
     MAX_ISSUER_ASSURANCE_HISTORY_PAGE, MAX_ISSUER_ASSURANCE_LEVEL, MAX_ISSUER_STATUS_BATCH,
@@ -19,11 +20,10 @@ use earnproof_shared::{
     METADATA_REVISION_INITIAL, MIGRATION_STATUS_VERSION, SIGNING_KEY_LIFECYCLE_HISTORY_CAPACITY,
     TTL_EXTEND_TO_LEDGERS, TTL_THRESHOLD_LEDGERS, UPGRADE_APPROVAL_EXPIRY_LEDGERS,
     UPGRADE_TIMELOCK_LEDGERS,
-    INVARIANT_CHECKPOINT_RECEIPT_VERSION, INVARIANT_STATUS_PASSED, INVARIANT_STATUS_FAILED,
-    INVARIANT_STATUS_BLOCKED, INVARIANT_CHECKPOINT_BUFFER_SIZE,
-    compute_invariant_checkpoint_receipt_hash, InvariantCheckpointReceipt,
 };
-use soroban_sdk::{contract, contractevent, contractimpl, contracttype, Address, BytesN, Env, Symbol, Vec};
+use soroban_sdk::{
+    contract, contractevent, contractimpl, contracttype, Address, BytesN, Env, Symbol, Vec,
+};
 
 const ISSUER_ROTATION_EXPIRY_LEDGERS: u32 = 518_400;
 const MAX_BULK_SUSPENSION_BATCH: u32 = 20;
@@ -664,9 +664,10 @@ impl IssuerRegistryContract {
         // features. Capacity defaults to unlimited so pre-existing behaviour is
         // preserved until an admin sets a real bound.
         env.storage().instance().set(&DataKey::IssuerEpoch, &0_u64);
-        env.storage()
-            .instance()
-            .set(&DataKey::SuccessorEpoch, &earnproof_shared::SUCCESSOR_EPOCH_MIN);
+        env.storage().instance().set(
+            &DataKey::SuccessorEpoch,
+            &earnproof_shared::SUCCESSOR_EPOCH_MIN,
+        );
         env.storage()
             .instance()
             .set(&DataKey::MaxActiveIssuers, &u32::MAX);
@@ -730,6 +731,11 @@ impl IssuerRegistryContract {
         let expires_at = nominated_at
             .checked_add(ADMIN_TRANSFER_EXPIRY_LEDGERS)
             .ok_or(ContractError::InvalidTimingConfig)?;
+        earnproof_shared::ensure_deadline_outside_auth_expiration_margin(
+            nominated_at,
+            expires_at,
+            earnproof_shared::DEFAULT_AUTH_EXPIRATION_SAFETY_MARGIN_LEDGERS,
+        )?;
         env.storage()
             .instance()
             .set(&DataKey::PendingAdmin, &new_admin);
@@ -768,16 +774,24 @@ impl IssuerRegistryContract {
         Ok(())
     }
 
+    /// Cancels a pending admin nomination.
+    ///
+    /// Semantics (deterministic): current admin only; requires an existing
+    /// nomination; allowed only while `Pending` (expired nominations use
+    /// `cleanup_expired_admin_transfer`); clears nomination state and emits
+    /// `AdminTransferCancelled`; replay after success fails with `NotFound`.
     pub fn cancel_admin_transfer(env: Env) -> Result<(), ContractError> {
         Self::ensure_not_decommissioned(&env).map_err(|_| ContractError::InvalidState)?;
         let admin = Self::get_admin(env.clone())?;
         Self::require_auth(&admin);
 
-        let pending_admin: Address = env
-            .storage()
-            .instance()
-            .get(&DataKey::PendingAdmin)
-            .ok_or(ContractError::NotFound)?;
+        let status = Self::get_admin_transfer_status(env.clone());
+        match status.state {
+            AdminTransferState::Absent => return Err(ContractError::NotFound),
+            AdminTransferState::Expired => return Err(ContractError::AdminNominationExpired),
+            AdminTransferState::Pending => {}
+        }
+        let pending_admin = status.pending_admin.ok_or(ContractError::NotFound)?;
         Self::clear_admin_nomination(&env);
 
         AdminTransferCancelled {
@@ -1008,14 +1022,14 @@ impl IssuerRegistryContract {
         env.storage()
             .instance()
             .remove(&DataKey::SuccessorNomination);
-        
+
         // Increment successor epoch to prevent rollback to pre-activation state
         let current_epoch = Self::get_successor_epoch(env.clone());
         let new_epoch = current_epoch.saturating_add(1);
         env.storage()
             .instance()
             .set(&DataKey::SuccessorEpoch, &new_epoch);
-        
+
         // Bump issuer epoch to mark governance state transition
         let issuer_epoch: u64 = env
             .storage()
@@ -1025,7 +1039,7 @@ impl IssuerRegistryContract {
         env.storage()
             .instance()
             .set(&DataKey::IssuerEpoch, &issuer_epoch.saturating_add(1));
-        
+
         ContractDecommissioned {
             proposal_id,
             old_instance: env.current_contract_address(),
@@ -2465,6 +2479,12 @@ impl IssuerRegistryContract {
         Self::require_auth(&record.issuer_address);
         let now_ledger = env.ledger().sequence();
         let expires_at_ledger = now_ledger.saturating_add(ISSUER_ROTATION_EXPIRY_LEDGERS);
+        // #407: reject operation window at/below default safety margin before state mutation.
+        earnproof_shared::ensure_deadline_outside_auth_expiration_margin(
+            now_ledger,
+            expires_at_ledger,
+            earnproof_shared::DEFAULT_AUTH_EXPIRATION_SAFETY_MARGIN_LEDGERS,
+        )?;
         let pending = PendingIssuerRotation {
             old_address: record.issuer_address.clone(),
             new_address: new_address.clone(),
@@ -4154,7 +4174,8 @@ mod test {
 
         // Decommission the contract
         client.nominate_successor(&admin);
-        env.ledger().set_sequence_number(env.ledger().sequence() + 1);
+        env.ledger()
+            .set_sequence_number(env.ledger().sequence() + 1);
         client.activate_successor(&bytes(&env, 0x99));
 
         // Revocation query should still work after decommission
@@ -4182,7 +4203,8 @@ mod test {
 
         // Decommission
         client.nominate_successor(&admin);
-        env.ledger().set_sequence_number(env.ledger().sequence() + 1);
+        env.ledger()
+            .set_sequence_number(env.ledger().sequence() + 1);
         client.activate_successor(&bytes(&env, 0x99));
 
         // Query should extend TTL (no error should occur)
@@ -4216,7 +4238,8 @@ mod test {
 
         // Decommission
         client.nominate_successor(&admin);
-        env.ledger().set_sequence_number(env.ledger().sequence() + 1);
+        env.ledger()
+            .set_sequence_number(env.ledger().sequence() + 1);
         client.activate_successor(&bytes(&env, 0x99));
 
         // Batch query should still work

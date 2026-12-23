@@ -31,6 +31,7 @@ use earnproof_shared::{
     INVARIANT_CHECKPOINT_RECEIPT_VERSION, INVARIANT_STATUS_PASSED, INVARIANT_STATUS_FAILED,
     INVARIANT_STATUS_BLOCKED, INVARIANT_CHECKPOINT_BUFFER_SIZE,
     compute_invariant_checkpoint_receipt_hash, InvariantCheckpointReceipt,
+    MaybeEvidenceBundle,
 };
 use earnproof_shared::{
     hash_algorithm_activate, hash_algorithm_approve, hash_algorithm_deprecate,
@@ -712,6 +713,12 @@ impl ProtocolConfigContract {
         let expires_at = nominated_at
             .checked_add(ADMIN_TRANSFER_EXPIRY_LEDGERS)
             .ok_or(ContractError::InvalidTimingConfig)?;
+        // #407 assumption/default: reject if deadline is at/below default safety margin.
+        earnproof_shared::ensure_deadline_outside_auth_expiration_margin(
+            nominated_at,
+            expires_at,
+            earnproof_shared::DEFAULT_AUTH_EXPIRATION_SAFETY_MARGIN_LEDGERS,
+        )?;
         env.storage()
             .instance()
             .set(&DataKey::PendingAdmin, &new_admin);
@@ -761,16 +768,27 @@ impl ProtocolConfigContract {
         Ok(())
     }
 
+    /// Cancels a pending admin nomination.
+    ///
+    /// Semantics (deterministic):
+    /// - Only the current admin may cancel; unauthorized callers fail with no state change.
+    /// - A nomination must exist (`NotFound` otherwise). There is no silent no-op.
+    /// - Cancelling is allowed only while the nomination is `Pending` (not expired).
+    ///   Expired nominations must be cleared with `cleanup_expired_admin_transfer`.
+    /// - Cancellation clears nomination storage and emits `AdminTransferCancelled`.
+    /// - Replaying cancellation after success fails with `NotFound` (no second event/state change).
     pub fn cancel_admin_transfer(env: Env) -> Result<(), ContractError> {
         Self::ensure_not_decommissioned(&env)?;
         let admin = Self::get_admin(env.clone())?;
         Self::require_auth(&admin);
 
-        let pending_admin: Address = env
-            .storage()
-            .instance()
-            .get(&DataKey::PendingAdmin)
-            .ok_or(ContractError::NotFound)?;
+        let status = Self::get_admin_transfer_status(env.clone());
+        match status.state {
+            AdminTransferState::Absent => return Err(ContractError::NotFound),
+            AdminTransferState::Expired => return Err(ContractError::AdminNominationExpired),
+            AdminTransferState::Pending => {}
+        }
+        let pending_admin = status.pending_admin.ok_or(ContractError::NotFound)?;
         Self::clear_admin_nomination(&env);
 
         AdminTransferCancelled {
@@ -2611,6 +2629,12 @@ impl ProtocolConfigContract {
         if expires_at <= created_at || expires_at > latest {
             return Err(ContractError::InvalidTimingConfig);
         }
+        // #407: reject operation windows at/below default safety margin before mutation.
+        earnproof_shared::ensure_deadline_outside_auth_expiration_margin(
+            created_at,
+            expires_at,
+            earnproof_shared::DEFAULT_AUTH_EXPIRATION_SAFETY_MARGIN_LEDGERS,
+        )?;
         let nonce = env
             .storage()
             .instance()
@@ -2858,6 +2882,16 @@ impl ProtocolConfigContract {
         let expires_at = created_at
             .checked_add(CRITICAL_ACTION_APPROVAL_EXPIRY_LEDGERS)
             .ok_or(ContractError::InvalidInput)?;
+        earnproof_shared::ensure_deadline_outside_auth_expiration_margin(
+            created_at,
+            expires_at,
+            earnproof_shared::DEFAULT_AUTH_EXPIRATION_SAFETY_MARGIN_LEDGERS,
+        )?;
+        earnproof_shared::ensure_deadline_outside_auth_expiration_margin(
+            created_at,
+            expires_at,
+            earnproof_shared::DEFAULT_AUTH_EXPIRATION_SAFETY_MARGIN_LEDGERS,
+        )?;
         env.storage()
             .instance()
             .set(&DataKey::CriticalActionNonce, &nonce);
@@ -5141,6 +5175,48 @@ mod test {
         }));
         assert!(result.is_err());
         assert!(!client.is_nullifier_domain_supported(&2));
+    }
+
+    #[test]
+    fn cancel_admin_transfer_is_deterministic_and_replay_safe() {
+        let (env, client, admin) = setup();
+        env.ledger().set_sequence_number(100);
+        let nominee = Address::generate(&env);
+
+        // no pending nomination
+        assert_eq!(client.try_cancel_admin_transfer(), Err(Ok(ContractError::NotFound)));
+
+        client.nominate_admin(&nominee);
+        // unauthorized caller cannot cancel or mutate state
+        env.set_auths(&[]);
+        let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            client.cancel_admin_transfer();
+        }));
+        assert!(res.is_err());
+        assert_eq!(client.get_admin_transfer_status().state, AdminTransferState::Pending);
+        assert_eq!(client.get_admin(), admin);
+
+        // admin cancels pending nomination
+        env.mock_all_auths();
+        client.cancel_admin_transfer();
+        assert_eq!(client.get_admin_transfer_status().state, AdminTransferState::Absent);
+        // replay fails with no second state transition
+        assert_eq!(client.try_cancel_admin_transfer(), Err(Ok(ContractError::NotFound)));
+
+        // expired nomination cannot be cancelled (must be cleaned up)
+        env.ledger().set_sequence_number(200);
+        let nominee2 = Address::generate(&env);
+        client.nominate_admin(&nominee2);
+        let status = client.get_admin_transfer_status();
+        env.ledger().set_sequence_number(status.expires_at_ledger);
+        assert_eq!(client.get_admin_transfer_status().state, AdminTransferState::Expired);
+        assert_eq!(
+            client.try_cancel_admin_transfer(),
+            Err(Ok(ContractError::AdminNominationExpired))
+        );
+        // cleanup remains the terminal path for expired nomination
+        client.cleanup_expired_admin_transfer();
+        assert_eq!(client.get_admin_transfer_status().state, AdminTransferState::Absent);
     }
 
     #[test]
@@ -7487,6 +7563,8 @@ mod test {
             result.is_err(),
             "queries on decommissioned contract must fail"
         );
+    }
+
     // ── multi-action governance proposals (issue #348) ──────────────────────
 
     pub fn propose_multi_action(
@@ -7839,7 +7917,7 @@ mod test {
             schema_version: version,
             proposed_at,
             activates_at,
-            evidence_bundle: None,
+            evidence_bundle: MaybeEvidenceBundle::None,
             minimum_notice_seconds: min_notice,
         };
 

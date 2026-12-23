@@ -277,3 +277,24 @@ fn boundary_values_zero_and_maximum_work() {
     assert_eq!(min.len(), 32);
     assert_eq!(max.len(), 32);
 }
+
+#[test]
+fn auth_expiration_safety_margin_boundary_values() {
+    // #407 assumptions/defaults: default 720, min 1, max 7200.
+    assert_eq!(super::DEFAULT_AUTH_EXPIRATION_SAFETY_MARGIN_LEDGERS, 720);
+    assert_eq!(super::MIN_AUTH_EXPIRATION_SAFETY_MARGIN_LEDGERS, 1);
+    assert_eq!(super::MAX_AUTH_EXPIRATION_SAFETY_MARGIN_LEDGERS, 7_200);
+
+    assert!(super::validate_auth_expiration_safety_margin(0).is_err());
+    assert!(super::validate_auth_expiration_safety_margin(1).is_ok());
+    assert!(super::validate_auth_expiration_safety_margin(720).is_ok());
+    assert!(super::validate_auth_expiration_safety_margin(7_200).is_ok());
+    assert!(super::validate_auth_expiration_safety_margin(7_201).is_err());
+
+    // below margin -> reject
+    assert!(super::ensure_deadline_outside_auth_expiration_margin(100, 819, 720).is_err());
+    // at margin (deadline == current + margin) -> reject
+    assert!(super::ensure_deadline_outside_auth_expiration_margin(100, 820, 720).is_err());
+    // above margin -> accept
+    assert!(super::ensure_deadline_outside_auth_expiration_margin(100, 821, 720).is_ok());
+}
