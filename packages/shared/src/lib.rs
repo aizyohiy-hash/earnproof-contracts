@@ -3467,3 +3467,6 @@ pub mod test_utils {
         }
     }
 }
+
+#[cfg(test)]
+mod invariant_checkpoint_receipt_hash_tests;
