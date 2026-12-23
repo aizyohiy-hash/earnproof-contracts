@@ -21,6 +21,7 @@ pub mod capabilities;
 pub mod deadlines;
 pub mod decommission;
 pub mod deployment_identity;
+pub mod query_snapshot;
 pub mod migration_state_roots;
 pub mod mutation_budgets;
 pub mod privileged_rate_limits;
@@ -49,6 +50,10 @@ pub use decommission::{
 pub use deployment_identity::{
     dependency_identity_matches, deployment_identity, deployment_identity_commitment,
     is_valid_deployment_domain, DeploymentIdentity, DEPLOYMENT_IDENTITY_VERSION,
+};
+pub use query_snapshot::{
+    build_snapshot_id, validate_snapshot, QuerySnapshotId, SnapshotError, MAX_SNAPSHOT_DOMAINS,
+    QUERY_SNAPSHOT_VERSION,
 };
 pub use storage_layout::{
     is_reviewed_layout_migration, next_layout_step, storage_layout_status,
