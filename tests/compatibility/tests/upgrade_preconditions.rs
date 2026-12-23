@@ -1,5 +1,9 @@
 use earnproof_shared::{
-    compute_precondition_digest, ContractError, PauseScope, UPGRADE_TIMELOCK_LEDGERS,
+    compute_precondition_digest,
+    ContractError,
+    PauseScope,
+    UPGRADE_TIMELOCK_LEDGERS,
+    UPGRADE_APPROVAL_EXPIRY_LEDGERS,
 };
 use issuer_registry::{IssuerRegistryContract, IssuerRegistryContractClient};
 use proof_registry::{ProofRegistryContract, ProofRegistryContractClient};
@@ -113,6 +117,110 @@ fn issuer_registry_commits_precondition_digest_in_approval() {
     // Execution must fail with InvalidState due to precondition mismatch
     let res = client.try_upgrade_contract(&wasm_hash, &2);
     assert_eq!(res, Err(Ok(ContractError::InvalidState)));
+}
+
+#[test]
+fn protocol_config_rejects_upgrade_before_timelock_and_allows_it_at_boundary() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let admin = Address::generate(&env);
+    let config_id = env.register(ProtocolConfigContract, ());
+    let client = ProtocolConfigContractClient::new(&env, &config_id);
+    client.initialize(&admin);
+
+    let wasm_hash = make_bytes(&env, 0x31);
+
+    let approval_ledger = env.ledger().sequence();
+
+    client.approve_upgrade(&wasm_hash, &2);
+
+    // The approval must not be executable before the timelock.
+    assert!(
+        !client.is_upgrade_allowed(&wasm_hash),
+        "approval must not be executable before the timelock"
+    );
+
+    let early_execution = std::panic::catch_unwind(
+        std::panic::AssertUnwindSafe(|| {
+            client.upgrade_contract(&wasm_hash);
+        }),
+    );
+
+    assert!(
+        early_execution.is_err(),
+        "upgrade must fail before earliest_execution"
+    );
+
+    // The opening boundary is inclusive.
+    env.ledger().set_sequence_number(
+        approval_ledger + UPGRADE_TIMELOCK_LEDGERS,
+    );
+
+    assert!(
+        client.is_upgrade_allowed(&wasm_hash),
+        "approval must become executable at earliest_execution"
+    );
+
+    client.upgrade_contract(&wasm_hash);
+
+    assert_eq!(client.get_contract_version(), 2);
+
+    assert!(
+        !client.is_upgrade_allowed(&wasm_hash),
+        "successful execution must consume the approval"
+    );
+}
+
+#[test]
+fn protocol_config_rejects_upgrade_at_expiry_boundary() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let admin = Address::generate(&env);
+    let config_id = env.register(ProtocolConfigContract, ());
+    let client = ProtocolConfigContractClient::new(&env, &config_id);
+    client.initialize(&admin);
+
+    let wasm_hash = make_bytes(&env, 0x32);
+
+    let approval_ledger = env.ledger().sequence();
+
+    client.approve_upgrade(&wasm_hash, &2);
+
+    // Expiry is an exclusive boundary:
+    // current_ledger == expires_at means the approval is expired.
+    env.ledger().set_sequence_number(
+        approval_ledger + UPGRADE_APPROVAL_EXPIRY_LEDGERS,
+    );
+
+    assert!(
+        !client.is_upgrade_allowed(&wasm_hash),
+        "expired approval must not be reported as executable"
+    );
+
+    let expired_execution = std::panic::catch_unwind(
+        std::panic::AssertUnwindSafe(|| {
+            client.upgrade_contract(&wasm_hash);
+        }),
+    );
+
+    assert!(
+        expired_execution.is_err(),
+        "upgrade must fail at the exact expiry ledger"
+    );
+
+    // A failed execution must not consume the approval's stored metadata.
+    assert!(
+        client.get_upgrade_precondition(&wasm_hash).is_some(),
+        "failed execution must leave approval metadata unchanged"
+    );
+
+    assert_eq!(
+        client.get_contract_version(),
+        1,
+        "expired upgrade must not advance the contract version"
+    );
 }
 
 #[test]
