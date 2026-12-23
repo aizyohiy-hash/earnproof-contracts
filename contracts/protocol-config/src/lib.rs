@@ -1,6 +1,9 @@
 #![no_std]
 
 use earnproof_shared::{
+    UPGRADE_TIMELOCK_LEDGERS,
+    UPGRADE_APPROVAL_EXPIRY_LEDGERS,
+    
     deadlines::is_reached,
     build_feature_flags, build_features, BuildFeatures,
     event_checkpoint, oldest_retained_sequence, signed_intent_domain, AdminTransferState, AdminTransferStatus,
@@ -186,6 +189,8 @@ enum DataKey {
     PrivilegedActionSequence(Symbol),
     /// Pending guardian set and its activation delay.
     GuardianRotation,
+    /// Timing metadata bound to a particular approved WASM hash.
+    UpgradeApproval(BytesN<32>),
 }
 
 #[contracttype]
@@ -198,6 +203,16 @@ pub struct GuardianRotationState {
     pub proposed_at: u32,
     pub activates_at: u32,
 }
+pub struct UpgradeApproval {
+    pub version: u32,
+    pub wasm_hash: BytesN<32>,
+    pub created_at: u32,
+    pub earliest_execution: u32,
+    pub expires_at: u32,
+    pub approved_by: Address,
+    pub precondition_digest: BytesN<32>,
+}
+
 
 // ?? admin transfer events ?????????????????????????????????????????????????????????
 
@@ -3762,50 +3777,94 @@ impl ProtocolConfigContract {
     ///
     /// `new_version` must be strictly greater than the currently stored
     /// contract version so that a downgrade cannot be pre-approved.
-    pub fn approve_upgrade(env: Env, wasm_hash: BytesN<32>, new_version: u32) {
-        if Self::is_decommissioned(env.clone()) {
-            panic!("contract is decommissioned");
-        }
-        if Self::is_scope_paused(env.clone(), PauseScope::Upgrades) {
-            panic!("upgrades are paused");
-        }
-        let admin = Self::get_admin(env.clone()).expect("contract not initialized");
+/// Admin-only: approve a WASM upgrade with a bounded execution window.
+///
+/// The approval is valid only in the half-open ledger interval
+/// [earliest_execution, expires_at).
+pub fn approve_upgrade(env: Env, wasm_hash: BytesN<32>, new_version: u32) {
+    if Self::is_decommissioned(env.clone()) {
+        panic!("contract is decommissioned");
+    }
+    if Self::is_scope_paused(env.clone(), PauseScope::Upgrades) {
+        panic!("upgrades are paused");
+    }
 
-        Self::require_auth(&admin);
+    let admin = Self::get_admin(env.clone())
+        .expect("contract not initialized");
 
-        let current = Self::get_contract_version(env.clone());
-        if new_version <= current {
-            panic!("new_version must be greater than current contract version");
-        }
+    Self::require_auth(&admin);
 
-        let dependencies = Vec::new(&env);
-        let is_paused = Self::is_scope_paused(env.clone(), PauseScope::Upgrades);
-        let migration_complete = true;
-        let precondition_digest = compute_precondition_digest(
-            &env,
-            &admin,
-            current,
-            &dependencies,
-            is_paused,
-            migration_complete,
+    let current_version = Self::get_contract_version(env.clone());
+    if new_version <= current_version {
+        panic!("new_version must be greater than current contract version");
+    }
+
+    let current_ledger = env.ledger().sequence();
+
+    let earliest_execution = current_ledger
+        .checked_add(UPGRADE_TIMELOCK_LEDGERS)
+        .unwrap_or_else(|| panic!("upgrade timelock ledger overflow"));
+
+    let expires_at = current_ledger
+        .checked_add(UPGRADE_APPROVAL_EXPIRY_LEDGERS)
+        .unwrap_or_else(|| panic!("upgrade approval expiry ledger overflow"));
+
+    if earliest_execution >= expires_at {
+        panic!("invalid upgrade approval timing configuration");
+    }
+
+    let dependencies = Vec::new(&env);
+    let is_paused = Self::is_scope_paused(env.clone(), PauseScope::Upgrades);
+
+    let precondition_digest = compute_precondition_digest(
+        &env,
+        &admin,
+        current_version,
+        &dependencies,
+        is_paused,
+        true,
+    );
+
+    let approval = UpgradeApproval {
+        version: 1,
+        wasm_hash: wasm_hash.clone(),
+        created_at: current_ledger,
+        earliest_execution,
+        expires_at,
+        approved_by: admin.clone(),
+        precondition_digest: precondition_digest.clone(),
+    };
+
+    env.storage()
+        .instance()
+        .set(
+            &DataKey::UpgradeApproval(wasm_hash.clone()),
+            &approval,
         );
-        env.storage().instance().set(
+
+    env.storage()
+        .instance()
+        .set(
             &DataKey::UpgradePrecondition(wasm_hash.clone()),
             &precondition_digest,
         );
 
-        env.storage()
-            .instance()
-            .set(&DataKey::AllowedWasm(wasm_hash.clone()), &new_version);
-        Self::extend_instance_ttl(env.clone());
+    env.storage()
+        .instance()
+        .set(
+            &DataKey::AllowedWasm(wasm_hash.clone()),
+            &new_version,
+        );
 
-        UpgradeAllowlisted {
-            wasm_hash,
-            new_contract_version: new_version,
-            approved_by: admin,
-        }
-        .publish(&env);
+    Self::extend_instance_ttl(env.clone());
+
+    UpgradeAllowlisted {
+        wasm_hash,
+        new_contract_version: new_version,
+        approved_by: admin,
     }
+    .publish(&env);
+}
 
     /// Admin-only: remove a previously allowlisted WASM hash without applying
     /// it.  Safe to call even if the hash was never allowlisted.
@@ -3828,11 +3887,33 @@ impl ProtocolConfigContract {
     }
 
     /// Returns true when `wasm_hash` is on the allowlist.
-    pub fn is_upgrade_allowed(env: Env, wasm_hash: BytesN<32>) -> bool {
-        env.storage()
+    /// Returns true only while the matching upgrade approval is within
+/// its permitted execution window.
+pub fn is_upgrade_allowed(env: Env, wasm_hash: BytesN<32>) -> bool {
+    let approval = env
+        .storage()
+        .instance()
+        .get::<_, UpgradeApproval>(
+            &DataKey::UpgradeApproval(wasm_hash.clone()),
+        );
+
+    let Some(approval) = approval else {
+        return false;
+    };
+
+    if approval.wasm_hash != wasm_hash {
+        return false;
+    }
+
+    let current_ledger = env.ledger().sequence();
+
+    is_reached(current_ledger, approval.earliest_execution)
+        && !is_reached(current_ledger, approval.expires_at)
+        && env
+            .storage()
             .instance()
             .has(&DataKey::AllowedWasm(wasm_hash))
-    }
+}
 
     /// Admin-only: apply an in-place WASM upgrade.
     ///
@@ -3865,6 +3946,26 @@ impl ProtocolConfigContract {
         if new_version <= old_version {
             panic!("upgrade would not advance contract version");
         }
+
+let approval: UpgradeApproval = env
+    .storage()
+    .instance()
+    .get(&DataKey::UpgradeApproval(wasm_hash.clone()))
+    .unwrap_or_else(|| panic!("missing upgrade approval"));
+
+if approval.wasm_hash != wasm_hash {
+    panic!("upgrade approval hash mismatch");
+}
+
+let current_ledger = env.ledger().sequence();
+
+if !is_reached(current_ledger, approval.earliest_execution) {
+    panic!("upgrade timelock has not elapsed");
+}
+
+if is_reached(current_ledger, approval.expires_at) {
+    panic!("upgrade approval expired");
+}
 
         let expected_precondition: BytesN<32> = env
             .storage()
