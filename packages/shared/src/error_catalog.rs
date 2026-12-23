@@ -685,6 +685,18 @@ pub const ERROR_CATALOG: [ErrorSpec; 78] = [
         client_message: "Issuer sequence cannot advance",
     },
     ErrorSpec {
+        code: 215,
+        name: "AssuranceDowngradeCooldownActive",
+        enum_name: "IssuerError",
+        domain: Domain::IssuerRegistry,
+        status: Status::Returned,
+        cause: "A non-emergency issuer assurance downgrade was attempted immediately while a cooldown is configured, scheduled before the minimum notice ledger, or applied before its effective ledger.",
+        retry: Retry::AfterDelay,
+        remediation: "Schedule the downgrade with an effective ledger at or after current ledger plus the configured cooldown, and apply it once that ledger is reached.",
+        http_status: 409,
+        client_message: "Issuer assurance downgrade cooldown is active",
+    },
+    ErrorSpec {
         code: 300,
         name: "ProofAlreadyRegistered",
         enum_name: "ProofError",

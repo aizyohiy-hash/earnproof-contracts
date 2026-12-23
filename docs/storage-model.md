@@ -105,6 +105,8 @@ approved schemas without the sidecar remain active.
 | Current assurance tier | `IssuerAssurance(hash)` | governed writes and public reads extend | Returns `None` for legacy issuers | Yes |
 | Assurance history | `IssuerAssuranceHistory(hash, slot)` | bounded ring, direct sequence reads extend | Missing or overwritten sequence returns `None` | Yes |
 | Assurance sequence | `IssuerAssuranceSequence(hash)` | advances only after validated changes | Missing means no assurance commitment | Yes |
+| Assurance downgrade cooldown | `AssuranceDowngradeCooldown` | instance storage; defaults to `0` | Missing or `0` preserves immediate downgrades | No |
+| Pending assurance downgrade | `PendingIssuerAssuranceDowngrade(hash)` | governed writes and public reads extend | Removed on apply, cancel, or direct level commit | Yes |
 
 **Persistent TTL Extensions**: 
 - `extend_issuer_ttl(hash)`: extends `Issuer(hash)` entry

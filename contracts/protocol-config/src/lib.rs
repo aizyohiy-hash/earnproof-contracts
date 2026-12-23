@@ -14,7 +14,8 @@ use earnproof_shared::{
     HistoryRetention, HistoryRetentionState, InterfaceVersion, MigrationStatus,
     PauseAcknowledgementRecord, PauseAcknowledgementRole, PauseScope, SchemaActivationNotice,
     SchemaActivationState, SchemaCompatibility, SchemaLifecyclePolicy, SchemaPolicy,
-    SchemaPolicyDigest, SchemaRateLimit, SchemaReplacementPointer, ADMIN_TRANSFER_EXPIRY_LEDGERS,
+    SchemaPolicyDigest, SchemaRateLimit, SchemaReplacementPointer,
+    ADMIN_NOMINATION_COOLDOWN_LEDGERS, ADMIN_TRANSFER_EXPIRY_LEDGERS,
     CONFIG_HISTORY_CAPACITY, CRITICAL_ACTION_APPROVAL_EXPIRY_LEDGERS, DEFAULT_SCHEMA_PAYLOAD_LIMIT,
     DEFAULT_SCHEMA_RATE_LIMIT, DEFAULT_SCHEMA_RATE_WINDOW_LEDGERS, DISPUTE_FILING_POLICY_VERSION,
     EMERGENCY_FAST_TRACK_ENCODING_VERSION, EVENT_RANGE_VERSION, GOVERNANCE_ACTION_HASH_VERSION,
@@ -108,6 +109,7 @@ enum DataKey {
     PendingAdmin,
     PendingAdminNominatedAt,
     PendingAdminExpiresAt,
+    LastAdminAcceptedAt,
     /// Allowlist entry: maps a WASM hash to the target contract version it
     /// must install.  Only hashes pre-approved by the admin may be applied.
     AllowedWasm(BytesN<32>),
@@ -710,6 +712,36 @@ impl ProtocolConfigContract {
         Self::require_auth(&admin);
 
         let nominated_at = env.ledger().sequence();
+        if new_admin == admin {
+            return Err(ContractError::InvalidInput);
+        }
+        if let Some(pending_admin) = env.storage().instance().get::<_, Address>(&DataKey::PendingAdmin) {
+            if pending_admin == new_admin {
+                return Err(ContractError::AlreadyExists);
+            }
+            let previous_nomination: u32 = env
+                .storage()
+                .instance()
+                .get(&DataKey::PendingAdminNominatedAt)
+                .ok_or(ContractError::InvalidState)?;
+            let replacement_at = previous_nomination
+                .checked_add(ADMIN_NOMINATION_COOLDOWN_LEDGERS)
+                .ok_or(ContractError::InvalidTimingConfig)?;
+            if nominated_at < replacement_at {
+                return Err(ContractError::InvalidState);
+            }
+        } else if let Some(accepted_at) = env
+            .storage()
+            .instance()
+            .get::<_, u32>(&DataKey::LastAdminAcceptedAt)
+        {
+            let next_nomination_at = accepted_at
+                .checked_add(ADMIN_NOMINATION_COOLDOWN_LEDGERS)
+                .ok_or(ContractError::InvalidTimingConfig)?;
+            if nominated_at < next_nomination_at {
+                return Err(ContractError::InvalidState);
+            }
+        }
         let expires_at = nominated_at
             .checked_add(ADMIN_TRANSFER_EXPIRY_LEDGERS)
             .ok_or(ContractError::InvalidTimingConfig)?;
@@ -748,6 +780,9 @@ impl ProtocolConfigContract {
         env.storage()
             .instance()
             .set(&DataKey::Admin, &pending_admin);
+        env.storage()
+            .instance()
+            .set(&DataKey::LastAdminAcceptedAt, &env.ledger().sequence());
         Self::clear_admin_nomination(&env);
 
         Self::bump_config_version(env.clone());
@@ -797,6 +832,17 @@ impl ProtocolConfigContract {
         }
         .publish(&env);
         Ok(())
+    }
+
+    pub fn cancel_nomination(env: Env) -> Result<(), ContractError> {
+        Self::cancel_admin_transfer(env)
+    }
+
+    pub fn get_nominee(env: Env) -> Result<Address, ContractError> {
+        env.storage()
+            .instance()
+            .get(&DataKey::PendingAdmin)
+            .ok_or(ContractError::NotFound)
     }
 
     pub fn get_admin_transfer_status(env: Env) -> AdminTransferStatus {

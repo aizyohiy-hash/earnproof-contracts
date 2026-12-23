@@ -21,6 +21,7 @@ pub mod capabilities;
 pub mod deadlines;
 pub mod decommission;
 pub mod deployment_identity;
+pub mod query_snapshot;
 pub mod migration_state_roots;
 pub mod mutation_budgets;
 pub mod privileged_rate_limits;
@@ -49,6 +50,10 @@ pub use decommission::{
 pub use deployment_identity::{
     dependency_identity_matches, deployment_identity, deployment_identity_commitment,
     is_valid_deployment_domain, DeploymentIdentity, DEPLOYMENT_IDENTITY_VERSION,
+};
+pub use query_snapshot::{
+    build_snapshot_id, validate_snapshot, QuerySnapshotId, SnapshotError, MAX_SNAPSHOT_DOMAINS,
+    QUERY_SNAPSHOT_VERSION,
 };
 pub use migration_state_roots::{
     advance_migration_roots, begin_migration_roots, complete_migration_roots,
@@ -119,6 +124,11 @@ pub const UPGRADE_APPROVAL_EXPIRY_LEDGERS: u32 = 518_400;
 /// Maximum lifetime of an administrator transfer nomination. A nomination is
 /// valid in `[nominated_at_ledger, expires_at_ledger)`.
 pub const ADMIN_TRANSFER_EXPIRY_LEDGERS: u32 = 120_960;
+/// Minimum delay before replacing a pending admin nomination or nominating
+/// again after an accepted transfer.
+pub const ADMIN_NOMINATION_COOLDOWN_LEDGERS: u32 = 5_760;
+/// Compatibility name used by nomination flows and cross-contract tests.
+pub const ADMIN_NOMINATION_EXPIRY_LEDGERS: u32 = ADMIN_TRANSFER_EXPIRY_LEDGERS;
 /// Maximum number of distinct signers in a critical-action approval policy.
 pub const MAX_CRITICAL_ACTION_SIGNERS: u32 = 16;
 /// Maximum lifetime of a critical-action proposal, in ledgers.
@@ -1338,6 +1348,9 @@ pub enum IssuerError {
     InvalidAssuranceLevel = 213,
     /// A per-issuer monotonic sequence cannot be advanced without overflow.
     SequenceOverflow = 214,
+    /// A non-emergency issuer assurance downgrade requires the configured
+    /// notice/cooldown window to elapse before taking effect.
+    AssuranceDowngradeCooldownActive = 215,
     /// A requested capacity limit is below the current active-issuer usage and
     /// no explicit override was supplied.
     MaxBelowActiveUsage = 209,
@@ -2602,6 +2615,9 @@ pub const MAX_ISSUER_ASSURANCE_LEVEL: u32 = 255;
 pub const ISSUER_ASSURANCE_HISTORY_CAPACITY: u32 = 16;
 /// Maximum number of assurance history records returned by one query.
 pub const MAX_ISSUER_ASSURANCE_HISTORY_PAGE: u32 = 16;
+/// Maximum governed notice/cooldown window for non-emergency issuer assurance
+/// downgrades (~7 days at 5 seconds per ledger).
+pub const MAX_ASSURANCE_DOWNGRADE_COOLDOWN_LEDGERS: u32 = 120_960;
 
 /// Versioned issuer assurance tier committed by registry governance.
 ///
@@ -2615,6 +2631,29 @@ pub struct IssuerAssuranceLevelCommitment {
     pub assurance_level: u32,
     pub effective_ledger: u32,
     pub sequence: u32,
+}
+
+/// Lifecycle state of a scheduled non-emergency issuer assurance downgrade.
+#[contracttype]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum AssuranceDowngradeState {
+    Absent,
+    Pending,
+    Ready,
+}
+
+/// Immutable notice record for a scheduled non-emergency issuer assurance
+/// downgrade. `cooldown_ledgers` is snapshotted at schedule time so later
+/// policy changes never accelerate a pending downgrade.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PendingIssuerAssuranceDowngrade {
+    pub commitment_version: u32,
+    pub current_assurance_level: u32,
+    pub target_assurance_level: u32,
+    pub scheduled_at_ledger: u32,
+    pub effective_ledger: u32,
+    pub cooldown_ledgers: u32,
 }
 
 /// Maximum schema versions accepted by one bounded status query.

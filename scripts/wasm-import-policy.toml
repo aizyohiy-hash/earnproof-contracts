@@ -272,7 +272,10 @@ __heap_base
 # protocol-config public interface
 initialize
 get_admin
-set_admin
+get_nominee
+nominate_admin
+cancel_nomination
+accept_admin
 is_paused
 pause
 unpause
@@ -282,7 +285,8 @@ is_schema_version_approved
 get_config_version
 
 # issuer-registry public interface
-# (initialize and get_admin are shared names; listed once above)
+# (initialize, get_admin, and the nomination entry points below are shared
+#  names; listed once above)
 register_issuer
 update_issuer
 suspend_issuer
@@ -295,7 +299,8 @@ is_active_issuer
 is_active_address
 
 # proof-registry public interface
-# (initialize and get_admin are shared names; listed once above)
+# (initialize, get_admin, and the nomination entry points below are shared
+#  names; listed once above)
 get_issuer_registry
 get_protocol_config
 register_proof
