@@ -139,6 +139,45 @@ pub const MIGRATION_STATUS_VERSION: u32 = 1;
 /// Maximum number of records a single migration invocation may commit.
 pub const MAX_MIGRATION_BATCH: u32 = 100;
 
+/// Version tag for [`StorageRentBudget`] encoding.
+pub const STORAGE_RENT_BUDGET_VERSION: u32 = 1;
+
+/// Per-contract storage rent budget configuration.
+///
+/// ## Issue #423: Publish Storage Rent Budgets Per Contract
+///
+/// This struct represents an informational storage rent budget published by
+/// each contract. It does **not** represent actual rent payment or reservation.
+///
+/// ### Purpose
+///
+/// - Provides visibility into expected storage costs
+/// - Allows operators to plan rent top-ups
+/// - Enables monitoring and alerting on storage usage
+///
+### Semantics
+///
+/// - **Informational only**: Setting a budget does not pay or reserve rent
+/// - **Per-contract**: Each contract maintains its own budget independently
+/// - **Units**: `budget_stroops` is expressed in stroops (1 stroop = 0.0000001 XLM)
+/// - **Validation**: Budgets must be non-negative and within reasonable bounds
+///
+/// ### Storage
+///
+/// Stored in instance storage with DataKey::StorageRentBudget.
+/// Updated via admin-only `set_storage_rent_budget` method.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StorageRentBudget {
+    /// Encoding version for forward compatibility
+    pub version: u32,
+    /// Rent budget in stroops (1 XLM = 10^7 stroops)
+    /// Informational only - does not reserve or pay rent
+    pub budget_stroops: i64,
+    /// Ledger sequence when this budget was last updated
+    pub last_updated_ledger: u32,
+}
+
 /// Maximum number of proofs a single batch registration or batch revocation
 /// call may contain. Bounded not just by CPU/memory but by Soroban's
 /// per-invocation ledger footprint limit (100 entries in this environment):
@@ -2184,6 +2223,44 @@ pub struct EventSequenceRange {
 /// Checkpoint sequence for `latest_emitted`.
 pub const fn event_checkpoint(latest_emitted: u64) -> u64 {
     latest_emitted - latest_emitted % EVENT_CHECKPOINT_INTERVAL
+}
+
+/// Safely increments an event sequence number with explicit overflow behavior.
+///
+/// ## Issue #424: Event Sequence Overflow Behavior
+///
+/// Event sequences use `u64` and must reject overflow deterministically rather
+/// than wrapping silently. This checked increment returns an error when
+/// attempting to advance beyond `u64::MAX`, ensuring sequence integrity and
+/// preventing duplicate or invalid sequence numbers.
+///
+/// ### Overflow Policy
+///
+/// - Normal increments succeed and return the next sequence number
+/// - Attempting to increment `u64::MAX` returns `ContractError::InvalidState`
+/// - The error is deterministic: retrying the same increment always fails
+/// - State remains consistent: failed increments do not modify storage
+///
+/// ### Usage
+///
+/// ```ignore
+/// let next_seq = checked_increment_event_sequence(current_seq)?;
+/// storage.set(&DataKey::EventSequence(domain), &next_seq);
+/// emit_event_with_sequence(next_seq);
+/// ```
+///
+/// ## Returns
+///
+/// - `Ok(next)` where `next = current + 1`, when `current < u64::MAX`
+/// - `Err(ContractError::InvalidState)` when `current == u64::MAX`
+///
+/// ## Panics
+///
+/// Never panics. All failure paths return Result.
+pub fn checked_increment_event_sequence(current: u64) -> Result<u64, ContractError> {
+    current
+        .checked_add(1)
+        .ok_or(ContractError::InvalidState)
 }
 
 // ?? disclosure consent withdrawal records (issue #301) ?????????????????????

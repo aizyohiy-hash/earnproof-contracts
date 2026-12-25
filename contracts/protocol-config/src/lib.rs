@@ -188,6 +188,8 @@ enum DataKey {
     PrivilegedActionSequence(Symbol),
     /// Pending guardian set and its activation delay.
     GuardianRotation,
+    /// Per-contract storage rent budget configuration (issue #423)
+    StorageRentBudget,
 }
 
 #[contracttype]
@@ -245,6 +247,14 @@ pub struct InvariantAuditExecuted {
     pub proposal_id: BytesN<32>,
     pub receipt_hash: BytesN<32>,
     pub invariant_result_status: u32,
+}
+
+/// Emitted when the storage rent budget is set or updated (issue #423).
+#[contractevent]
+pub struct StorageRentBudgetSet {
+    pub budget_stroops: i64,
+    pub updated_at_ledger: u32,
+    pub updated_by: Address,
 }
 
 #[contractevent]
@@ -2802,6 +2812,43 @@ impl ProtocolConfigContract {
         Ok(())
     }
 
+    /// Executes an approved emergency action with deterministic nonce protection.
+    ///
+    /// ## Issue #430: Emergency Action Execution Nonce
+    ///
+    /// Emergency actions are protected by a monotonic execution nonce that
+    /// prevents replay attacks and enforces deterministic execution sequencing:
+    ///
+    /// - Each successful execution increments the nonce by 1
+    /// - The nonce uses checked u64 arithmetic and explicitly rejects overflow
+    /// - Failed executions do not advance the nonce
+    /// - The nonce increment is atomic with the emergency action
+    ///
+    /// ### Replay Protection
+    ///
+    /// Once a proposal is executed, its proposal_id is removed from storage and
+    /// the nonce advances. Attempting to execute the same proposal again fails
+    /// with `ApprovalProposalNotFound` because the proposal no longer exists.
+    ///
+    /// ### Nonce Overflow Behavior
+    ///
+    /// At u64::MAX, incrementing the nonce returns `ContractError::InvalidState`.
+    /// This is a deterministic rejection that prevents silent wrapping and
+    /// maintains sequence integrity.
+    ///
+    /// ## Authorization
+    ///
+    /// Execution requires:
+    /// - Emergency fast-track policy enabled
+    /// - Proposal exists and is not expired
+    /// - Sufficient guardian approvals meet the threshold
+    /// - Threshold exceeds normal critical-action threshold
+    ///
+    /// ## State Guarantees
+    ///
+    /// - Nonce advances only on successful execution
+    /// - Invalid executions leave nonce unchanged
+    /// - Proposal removal and nonce increment are atomic
     pub fn execute_emergency_action(
         env: Env,
         proposal_id: BytesN<32>,
@@ -2823,6 +2870,21 @@ impl ProtocolConfigContract {
         if eligible < proposal.policy.threshold {
             return Err(ContractError::InsufficientApprovals);
         }
+
+        // ── Issue #430: Emergency action execution nonce ────────────────────────
+        // Advance nonce before executing action to ensure atomicity and prevent
+        // partial state updates if action execution fails.
+        let current_nonce: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::EmergencyActionNonce)
+            .unwrap_or(0);
+        let next_nonce = earnproof_shared::checked_increment_event_sequence(current_nonce)?;
+        env.storage()
+            .instance()
+            .set(&DataKey::EmergencyActionNonce, &next_nonce);
+        // ────────────────────────────────────────────────────────────────────────
+
         match proposal.action {
             EmergencyAction::GlobalPause => {
                 if Self::is_paused(env.clone()) {
@@ -2866,6 +2928,27 @@ impl ProtocolConfigContract {
         }
         .publish(&env);
         Ok(())
+    }
+
+    /// Returns the current emergency action execution nonce.
+    ///
+    /// ## Issue #430: Emergency Action Execution Nonce
+    ///
+    /// The nonce is a monotonic u64 counter that:
+    /// - Starts at 0 (implicit default)
+    /// - Increments by 1 on each successful emergency action execution
+    /// - Never decreases
+    /// - Explicitly rejects overflow at u64::MAX
+    ///
+    /// Callers can use this to:
+    /// - Track emergency action execution history
+    /// - Verify that an execution occurred (nonce increased)
+    /// - Monitor for unexpected executions
+    pub fn get_emergency_action_nonce(env: Env) -> u64 {
+        env.storage()
+            .instance()
+            .get(&DataKey::EmergencyActionNonce)
+            .unwrap_or(0)
     }
 
     pub fn propose_critical_action(
@@ -8064,5 +8147,97 @@ mod test {
         .publish(&env);
 
         Ok(())
+    }
+
+    // ── Issue #423: Storage Rent Budgets Per Contract ──────────────────────
+
+    /// Sets the informational storage rent budget for this contract.
+    ///
+    /// ## Issue #423: Publish Storage Rent Budgets Per Contract
+    ///
+    /// This method allows the administrator to publish a storage rent budget
+    /// configuration. The budget is **informational only** and does not:
+    /// - Pay or reserve actual storage rent
+    /// - Enforce rent payment
+    /// - Automatically top up rent
+    ///
+    /// ### Purpose
+    ///
+    /// - Provides operators visibility into expected storage costs
+    /// - Enables monitoring and alerting
+    /// - Documents planned rent allocation
+    ///
+    /// ### Validation
+    ///
+    /// - Budget must be non-negative
+    /// - Admin authorization required
+    /// - Cannot be set while decommissioned
+    ///
+    /// ### Units
+    ///
+    /// `budget_stroops` is expressed in stroops where 1 XLM = 10^7 stroops.
+    ///
+    /// ### Storage
+    ///
+    /// Stored in instance storage at `DataKey::StorageRentBudget`.
+    pub fn set_storage_rent_budget(
+        env: Env,
+        budget_stroops: i64,
+    ) -> Result<(), ContractError> {
+        Self::ensure_not_decommissioned(&env)?;
+        let admin = Self::get_admin(env.clone())?;
+        Self::require_auth(&admin);
+
+        // Validate: budget must be non-negative
+        if budget_stroops < 0 {
+            return Err(ContractError::InvalidInput);
+        }
+
+        let current_ledger = env.ledger().sequence();
+        let budget = earnproof_shared::StorageRentBudget {
+            version: earnproof_shared::STORAGE_RENT_BUDGET_VERSION,
+            budget_stroops,
+            last_updated_ledger: current_ledger,
+        };
+
+        env.storage()
+            .instance()
+            .set(&DataKey::StorageRentBudget, &budget);
+
+        Self::extend_instance_ttl(env.clone());
+
+        StorageRentBudgetSet {
+            budget_stroops,
+            updated_at_ledger: current_ledger,
+            updated_by: admin,
+        }
+        .publish(&env);
+
+        Ok(())
+    }
+
+    /// Retrieves the current storage rent budget configuration.
+    ///
+    /// ## Issue #423: Publish Storage Rent Budgets Per Contract
+    ///
+    /// Returns the most recently set storage rent budget, or `None` if no
+    /// budget has been configured.
+    ///
+    /// ### Interpretation
+    ///
+    /// - The budget is informational and not a guarantee
+    /// - Actual rent costs depend on storage usage and network parameters
+    /// - `last_updated_ledger` indicates when this budget was last reviewed
+    ///
+    /// ### Usage
+    ///
+    /// Operators should:
+    /// 1. Query this budget periodically
+    /// 2. Compare against actual rent consumption
+    /// 3. Update the budget when storage patterns change
+    pub fn get_storage_rent_budget(env: Env) -> Option<earnproof_shared::StorageRentBudget> {
+        env.storage()
+            .instance()
+            .get(&DataKey::StorageRentBudget)
     }
 }
