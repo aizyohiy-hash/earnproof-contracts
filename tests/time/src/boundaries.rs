@@ -2,10 +2,11 @@
 //! always set explicitly, so no test depends on host time.
 
 use earnproof_shared::{
-    AdminTransferState, ContractError, DisputeFilingAnchor, DisputeFilingPolicy,
-    DisputeFilingStatus, EmergencyAction, EmergencyFastTrackPolicy, GovernanceRole,
-    GovernanceRoleState, PauseScope, ProofError, ProofRegistrationInput, ProofValidity,
-    SuccessorState, DISPUTE_FILING_POLICY_VERSION,
+    AdminTransferState, AssuranceDowngradeState, ContractError, DisputeFilingAnchor,
+    DisputeFilingPolicy, DisputeFilingStatus, EmergencyAction, EmergencyFastTrackPolicy,
+    GovernanceRole, GovernanceRoleState, PauseScope, ProofError, ProofRegistrationInput,
+    ProofValidity, SuccessorState, DISPUTE_FILING_POLICY_VERSION,
+    ISSUER_ASSURANCE_COMMITMENT_VERSION,
 };
 use issuer_registry::{IssuerRegistryContract, IssuerRegistryContractClient};
 use proof_registry::{ProofRegistryContract, ProofRegistryContractClient};
@@ -364,4 +365,38 @@ fn address_rotation_can_be_accepted_only_before_its_expiry_ledger() {
             "offset {offset}"
         );
     }
+}
+
+#[test]
+fn assurance_downgrade_cooldown_is_pending_before_and_ready_at_effective_ledger() {
+    let d = deploy();
+    let issuer_id = bytes(&d.env, 1);
+    d.issuers
+        .set_issuer_assurance_level(&issuer_id, &ISSUER_ASSURANCE_COMMITMENT_VERSION, &5);
+    d.issuers.set_assurance_downgrade_cooldown(&15);
+    d.issuers.schedule_issuer_assurance_downgrade(
+        &issuer_id,
+        &ISSUER_ASSURANCE_COMMITMENT_VERSION,
+        &2,
+        &115,
+    );
+
+    d.env.ledger().set_sequence_number(114);
+    assert_eq!(
+        d.issuers.get_issuer_assurance_downgrade_state(&issuer_id),
+        AssuranceDowngradeState::Pending
+    );
+    assert!(d
+        .issuers
+        .try_apply_issuer_assurance_downgrade(&issuer_id)
+        .is_err());
+
+    d.env.ledger().set_sequence_number(115);
+    assert_eq!(
+        d.issuers.get_issuer_assurance_downgrade_state(&issuer_id),
+        AssuranceDowngradeState::Ready
+    );
+    let committed = d.issuers.apply_issuer_assurance_downgrade(&issuer_id);
+    assert_eq!(committed.assurance_level, 2);
+    assert_eq!(committed.effective_ledger, 115);
 }

@@ -17,7 +17,8 @@ use earnproof_shared::{
     HistoryRetention, HistoryRetentionState, InterfaceVersion, MigrationStatus,
     PauseAcknowledgementRecord, PauseAcknowledgementRole, PauseScope, SchemaActivationNotice,
     SchemaActivationState, SchemaCompatibility, SchemaLifecyclePolicy, SchemaPolicy,
-    SchemaPolicyDigest, SchemaRateLimit, SchemaReplacementPointer, ADMIN_TRANSFER_EXPIRY_LEDGERS,
+    SchemaPolicyDigest, SchemaRateLimit, SchemaReplacementPointer,
+    ADMIN_NOMINATION_COOLDOWN_LEDGERS, ADMIN_TRANSFER_EXPIRY_LEDGERS,
     CONFIG_HISTORY_CAPACITY, CRITICAL_ACTION_APPROVAL_EXPIRY_LEDGERS, DEFAULT_SCHEMA_PAYLOAD_LIMIT,
     DEFAULT_SCHEMA_RATE_LIMIT, DEFAULT_SCHEMA_RATE_WINDOW_LEDGERS, DISPUTE_FILING_POLICY_VERSION,
     EMERGENCY_FAST_TRACK_ENCODING_VERSION, EVENT_RANGE_VERSION, GOVERNANCE_ACTION_HASH_VERSION,
@@ -34,6 +35,7 @@ use earnproof_shared::{
     INVARIANT_CHECKPOINT_RECEIPT_VERSION, INVARIANT_STATUS_PASSED, INVARIANT_STATUS_FAILED,
     INVARIANT_STATUS_BLOCKED, INVARIANT_CHECKPOINT_BUFFER_SIZE,
     compute_invariant_checkpoint_receipt_hash, InvariantCheckpointReceipt,
+    MaybeEvidenceBundle,
 };
 use earnproof_shared::{
     hash_algorithm_activate, hash_algorithm_approve, hash_algorithm_deprecate,
@@ -110,6 +112,7 @@ enum DataKey {
     PendingAdmin,
     PendingAdminNominatedAt,
     PendingAdminExpiresAt,
+    LastAdminAcceptedAt,
     /// Allowlist entry: maps a WASM hash to the target contract version it
     /// must install.  Only hashes pre-approved by the admin may be applied.
     AllowedWasm(BytesN<32>),
@@ -191,6 +194,8 @@ enum DataKey {
     GuardianRotation,
     /// Timing metadata bound to a particular approved WASM hash.
     UpgradeApproval(BytesN<32>),
+    /// Per-contract storage rent budget configuration (issue #423)
+    StorageRentBudget,
 }
 
 #[contracttype]
@@ -258,6 +263,14 @@ pub struct InvariantAuditExecuted {
     pub proposal_id: BytesN<32>,
     pub receipt_hash: BytesN<32>,
     pub invariant_result_status: u32,
+}
+
+/// Emitted when the storage rent budget is set or updated (issue #423).
+#[contractevent]
+pub struct StorageRentBudgetSet {
+    pub budget_stroops: i64,
+    pub updated_at_ledger: u32,
+    pub updated_by: Address,
 }
 
 #[contractevent]
@@ -724,9 +737,45 @@ impl ProtocolConfigContract {
         Self::require_auth(&admin);
 
         let nominated_at = env.ledger().sequence();
+        if new_admin == admin {
+            return Err(ContractError::InvalidInput);
+        }
+        if let Some(pending_admin) = env.storage().instance().get::<_, Address>(&DataKey::PendingAdmin) {
+            if pending_admin == new_admin {
+                return Err(ContractError::AlreadyExists);
+            }
+            let previous_nomination: u32 = env
+                .storage()
+                .instance()
+                .get(&DataKey::PendingAdminNominatedAt)
+                .ok_or(ContractError::InvalidState)?;
+            let replacement_at = previous_nomination
+                .checked_add(ADMIN_NOMINATION_COOLDOWN_LEDGERS)
+                .ok_or(ContractError::InvalidTimingConfig)?;
+            if nominated_at < replacement_at {
+                return Err(ContractError::InvalidState);
+            }
+        } else if let Some(accepted_at) = env
+            .storage()
+            .instance()
+            .get::<_, u32>(&DataKey::LastAdminAcceptedAt)
+        {
+            let next_nomination_at = accepted_at
+                .checked_add(ADMIN_NOMINATION_COOLDOWN_LEDGERS)
+                .ok_or(ContractError::InvalidTimingConfig)?;
+            if nominated_at < next_nomination_at {
+                return Err(ContractError::InvalidState);
+            }
+        }
         let expires_at = nominated_at
             .checked_add(ADMIN_TRANSFER_EXPIRY_LEDGERS)
             .ok_or(ContractError::InvalidTimingConfig)?;
+        // #407 assumption/default: reject if deadline is at/below default safety margin.
+        earnproof_shared::ensure_deadline_outside_auth_expiration_margin(
+            nominated_at,
+            expires_at,
+            earnproof_shared::DEFAULT_AUTH_EXPIRATION_SAFETY_MARGIN_LEDGERS,
+        )?;
         env.storage()
             .instance()
             .set(&DataKey::PendingAdmin, &new_admin);
@@ -756,6 +805,9 @@ impl ProtocolConfigContract {
         env.storage()
             .instance()
             .set(&DataKey::Admin, &pending_admin);
+        env.storage()
+            .instance()
+            .set(&DataKey::LastAdminAcceptedAt, &env.ledger().sequence());
         Self::clear_admin_nomination(&env);
 
         Self::bump_config_version(env.clone());
@@ -776,16 +828,27 @@ impl ProtocolConfigContract {
         Ok(())
     }
 
+    /// Cancels a pending admin nomination.
+    ///
+    /// Semantics (deterministic):
+    /// - Only the current admin may cancel; unauthorized callers fail with no state change.
+    /// - A nomination must exist (`NotFound` otherwise). There is no silent no-op.
+    /// - Cancelling is allowed only while the nomination is `Pending` (not expired).
+    ///   Expired nominations must be cleared with `cleanup_expired_admin_transfer`.
+    /// - Cancellation clears nomination storage and emits `AdminTransferCancelled`.
+    /// - Replaying cancellation after success fails with `NotFound` (no second event/state change).
     pub fn cancel_admin_transfer(env: Env) -> Result<(), ContractError> {
         Self::ensure_not_decommissioned(&env)?;
         let admin = Self::get_admin(env.clone())?;
         Self::require_auth(&admin);
 
-        let pending_admin: Address = env
-            .storage()
-            .instance()
-            .get(&DataKey::PendingAdmin)
-            .ok_or(ContractError::NotFound)?;
+        let status = Self::get_admin_transfer_status(env.clone());
+        match status.state {
+            AdminTransferState::Absent => return Err(ContractError::NotFound),
+            AdminTransferState::Expired => return Err(ContractError::AdminNominationExpired),
+            AdminTransferState::Pending => {}
+        }
+        let pending_admin = status.pending_admin.ok_or(ContractError::NotFound)?;
         Self::clear_admin_nomination(&env);
 
         AdminTransferCancelled {
@@ -794,6 +857,17 @@ impl ProtocolConfigContract {
         }
         .publish(&env);
         Ok(())
+    }
+
+    pub fn cancel_nomination(env: Env) -> Result<(), ContractError> {
+        Self::cancel_admin_transfer(env)
+    }
+
+    pub fn get_nominee(env: Env) -> Result<Address, ContractError> {
+        env.storage()
+            .instance()
+            .get(&DataKey::PendingAdmin)
+            .ok_or(ContractError::NotFound)
     }
 
     pub fn get_admin_transfer_status(env: Env) -> AdminTransferStatus {
@@ -2626,6 +2700,12 @@ impl ProtocolConfigContract {
         if expires_at <= created_at || expires_at > latest {
             return Err(ContractError::InvalidTimingConfig);
         }
+        // #407: reject operation windows at/below default safety margin before mutation.
+        earnproof_shared::ensure_deadline_outside_auth_expiration_margin(
+            created_at,
+            expires_at,
+            earnproof_shared::DEFAULT_AUTH_EXPIRATION_SAFETY_MARGIN_LEDGERS,
+        )?;
         let nonce = env
             .storage()
             .instance()
@@ -2771,6 +2851,43 @@ impl ProtocolConfigContract {
         Ok(())
     }
 
+    /// Executes an approved emergency action with deterministic nonce protection.
+    ///
+    /// ## Issue #430: Emergency Action Execution Nonce
+    ///
+    /// Emergency actions are protected by a monotonic execution nonce that
+    /// prevents replay attacks and enforces deterministic execution sequencing:
+    ///
+    /// - Each successful execution increments the nonce by 1
+    /// - The nonce uses checked u64 arithmetic and explicitly rejects overflow
+    /// - Failed executions do not advance the nonce
+    /// - The nonce increment is atomic with the emergency action
+    ///
+    /// ### Replay Protection
+    ///
+    /// Once a proposal is executed, its proposal_id is removed from storage and
+    /// the nonce advances. Attempting to execute the same proposal again fails
+    /// with `ApprovalProposalNotFound` because the proposal no longer exists.
+    ///
+    /// ### Nonce Overflow Behavior
+    ///
+    /// At u64::MAX, incrementing the nonce returns `ContractError::InvalidState`.
+    /// This is a deterministic rejection that prevents silent wrapping and
+    /// maintains sequence integrity.
+    ///
+    /// ## Authorization
+    ///
+    /// Execution requires:
+    /// - Emergency fast-track policy enabled
+    /// - Proposal exists and is not expired
+    /// - Sufficient guardian approvals meet the threshold
+    /// - Threshold exceeds normal critical-action threshold
+    ///
+    /// ## State Guarantees
+    ///
+    /// - Nonce advances only on successful execution
+    /// - Invalid executions leave nonce unchanged
+    /// - Proposal removal and nonce increment are atomic
     pub fn execute_emergency_action(
         env: Env,
         proposal_id: BytesN<32>,
@@ -2792,6 +2909,21 @@ impl ProtocolConfigContract {
         if eligible < proposal.policy.threshold {
             return Err(ContractError::InsufficientApprovals);
         }
+
+        // ── Issue #430: Emergency action execution nonce ────────────────────────
+        // Advance nonce before executing action to ensure atomicity and prevent
+        // partial state updates if action execution fails.
+        let current_nonce: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::EmergencyActionNonce)
+            .unwrap_or(0);
+        let next_nonce = earnproof_shared::checked_increment_event_sequence(current_nonce)?;
+        env.storage()
+            .instance()
+            .set(&DataKey::EmergencyActionNonce, &next_nonce);
+        // ────────────────────────────────────────────────────────────────────────
+
         match proposal.action {
             EmergencyAction::GlobalPause => {
                 if Self::is_paused(env.clone()) {
@@ -2837,6 +2969,27 @@ impl ProtocolConfigContract {
         Ok(())
     }
 
+    /// Returns the current emergency action execution nonce.
+    ///
+    /// ## Issue #430: Emergency Action Execution Nonce
+    ///
+    /// The nonce is a monotonic u64 counter that:
+    /// - Starts at 0 (implicit default)
+    /// - Increments by 1 on each successful emergency action execution
+    /// - Never decreases
+    /// - Explicitly rejects overflow at u64::MAX
+    ///
+    /// Callers can use this to:
+    /// - Track emergency action execution history
+    /// - Verify that an execution occurred (nonce increased)
+    /// - Monitor for unexpected executions
+    pub fn get_emergency_action_nonce(env: Env) -> u64 {
+        env.storage()
+            .instance()
+            .get(&DataKey::EmergencyActionNonce)
+            .unwrap_or(0)
+    }
+
     pub fn propose_critical_action(
         env: Env,
         action: CriticalAction,
@@ -2873,6 +3026,16 @@ impl ProtocolConfigContract {
         let expires_at = created_at
             .checked_add(CRITICAL_ACTION_APPROVAL_EXPIRY_LEDGERS)
             .ok_or(ContractError::InvalidInput)?;
+        earnproof_shared::ensure_deadline_outside_auth_expiration_margin(
+            created_at,
+            expires_at,
+            earnproof_shared::DEFAULT_AUTH_EXPIRATION_SAFETY_MARGIN_LEDGERS,
+        )?;
+        earnproof_shared::ensure_deadline_outside_auth_expiration_margin(
+            created_at,
+            expires_at,
+            earnproof_shared::DEFAULT_AUTH_EXPIRATION_SAFETY_MARGIN_LEDGERS,
+        )?;
         env.storage()
             .instance()
             .set(&DataKey::CriticalActionNonce, &nonce);
@@ -5245,6 +5408,48 @@ mod test {
     }
 
     #[test]
+    fn cancel_admin_transfer_is_deterministic_and_replay_safe() {
+        let (env, client, admin) = setup();
+        env.ledger().set_sequence_number(100);
+        let nominee = Address::generate(&env);
+
+        // no pending nomination
+        assert_eq!(client.try_cancel_admin_transfer(), Err(Ok(ContractError::NotFound)));
+
+        client.nominate_admin(&nominee);
+        // unauthorized caller cannot cancel or mutate state
+        env.set_auths(&[]);
+        let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            client.cancel_admin_transfer();
+        }));
+        assert!(res.is_err());
+        assert_eq!(client.get_admin_transfer_status().state, AdminTransferState::Pending);
+        assert_eq!(client.get_admin(), admin);
+
+        // admin cancels pending nomination
+        env.mock_all_auths();
+        client.cancel_admin_transfer();
+        assert_eq!(client.get_admin_transfer_status().state, AdminTransferState::Absent);
+        // replay fails with no second state transition
+        assert_eq!(client.try_cancel_admin_transfer(), Err(Ok(ContractError::NotFound)));
+
+        // expired nomination cannot be cancelled (must be cleaned up)
+        env.ledger().set_sequence_number(200);
+        let nominee2 = Address::generate(&env);
+        client.nominate_admin(&nominee2);
+        let status = client.get_admin_transfer_status();
+        env.ledger().set_sequence_number(status.expires_at_ledger);
+        assert_eq!(client.get_admin_transfer_status().state, AdminTransferState::Expired);
+        assert_eq!(
+            client.try_cancel_admin_transfer(),
+            Err(Ok(ContractError::AdminNominationExpired))
+        );
+        // cleanup remains the terminal path for expired nomination
+        client.cleanup_expired_admin_transfer();
+        assert_eq!(client.get_admin_transfer_status().state, AdminTransferState::Absent);
+    }
+
+    #[test]
     fn admin_nomination_expires_at_exact_boundary_and_cleanup_is_terminal() {
         let (env, client, admin) = setup();
         env.ledger().set_sequence_number(100);
@@ -7588,6 +7793,8 @@ mod test {
             result.is_err(),
             "queries on decommissioned contract must fail"
         );
+    }
+
     // ── multi-action governance proposals (issue #348) ──────────────────────
 
     pub fn propose_multi_action(
@@ -7940,7 +8147,7 @@ mod test {
             schema_version: version,
             proposed_at,
             activates_at,
-            evidence_bundle: None,
+            evidence_bundle: MaybeEvidenceBundle::None,
             minimum_notice_seconds: min_notice,
         };
 
@@ -8119,5 +8326,97 @@ mod test {
         .publish(&env);
 
         Ok(())
+    }
+
+    // ── Issue #423: Storage Rent Budgets Per Contract ──────────────────────
+
+    /// Sets the informational storage rent budget for this contract.
+    ///
+    /// ## Issue #423: Publish Storage Rent Budgets Per Contract
+    ///
+    /// This method allows the administrator to publish a storage rent budget
+    /// configuration. The budget is **informational only** and does not:
+    /// - Pay or reserve actual storage rent
+    /// - Enforce rent payment
+    /// - Automatically top up rent
+    ///
+    /// ### Purpose
+    ///
+    /// - Provides operators visibility into expected storage costs
+    /// - Enables monitoring and alerting
+    /// - Documents planned rent allocation
+    ///
+    /// ### Validation
+    ///
+    /// - Budget must be non-negative
+    /// - Admin authorization required
+    /// - Cannot be set while decommissioned
+    ///
+    /// ### Units
+    ///
+    /// `budget_stroops` is expressed in stroops where 1 XLM = 10^7 stroops.
+    ///
+    /// ### Storage
+    ///
+    /// Stored in instance storage at `DataKey::StorageRentBudget`.
+    pub fn set_storage_rent_budget(
+        env: Env,
+        budget_stroops: i64,
+    ) -> Result<(), ContractError> {
+        Self::ensure_not_decommissioned(&env)?;
+        let admin = Self::get_admin(env.clone())?;
+        Self::require_auth(&admin);
+
+        // Validate: budget must be non-negative
+        if budget_stroops < 0 {
+            return Err(ContractError::InvalidInput);
+        }
+
+        let current_ledger = env.ledger().sequence();
+        let budget = earnproof_shared::StorageRentBudget {
+            version: earnproof_shared::STORAGE_RENT_BUDGET_VERSION,
+            budget_stroops,
+            last_updated_ledger: current_ledger,
+        };
+
+        env.storage()
+            .instance()
+            .set(&DataKey::StorageRentBudget, &budget);
+
+        Self::extend_instance_ttl(env.clone());
+
+        StorageRentBudgetSet {
+            budget_stroops,
+            updated_at_ledger: current_ledger,
+            updated_by: admin,
+        }
+        .publish(&env);
+
+        Ok(())
+    }
+
+    /// Retrieves the current storage rent budget configuration.
+    ///
+    /// ## Issue #423: Publish Storage Rent Budgets Per Contract
+    ///
+    /// Returns the most recently set storage rent budget, or `None` if no
+    /// budget has been configured.
+    ///
+    /// ### Interpretation
+    ///
+    /// - The budget is informational and not a guarantee
+    /// - Actual rent costs depend on storage usage and network parameters
+    /// - `last_updated_ledger` indicates when this budget was last reviewed
+    ///
+    /// ### Usage
+    ///
+    /// Operators should:
+    /// 1. Query this budget periodically
+    /// 2. Compare against actual rent consumption
+    /// 3. Update the budget when storage patterns change
+    pub fn get_storage_rent_budget(env: Env) -> Option<earnproof_shared::StorageRentBudget> {
+        env.storage()
+            .instance()
+            .get(&DataKey::StorageRentBudget)
     }
 }

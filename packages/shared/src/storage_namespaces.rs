@@ -212,6 +212,22 @@ pub const STORAGE_NAMESPACES: [StorageNamespace; 126] = [
     },
     StorageNamespace {
         contract: "issuer-registry",
+        namespace: "AssuranceDowngradeCooldown",
+        arity: 0,
+        class: StorageClass::Instance,
+        value: "u32",
+        owner: "registry operator",
+    },
+    StorageNamespace {
+        contract: "issuer-registry",
+        namespace: "PendingIssuerAssuranceDowngrade",
+        arity: 1,
+        class: StorageClass::Persistent,
+        value: "PendingIssuerAssuranceDowngrade",
+        owner: "registry operator",
+    },
+    StorageNamespace {
+        contract: "issuer-registry",
         namespace: "IssuerEpoch",
         arity: 0,
         class: StorageClass::Instance,

@@ -74,6 +74,12 @@ immediate admin mutations in either mode.
 | `admin_revoke_proof` | Registry admin | ❌ Rejected | ❌ Rejected | Proof's own issuer ❌ Rejected | ✅ Accepted |
 | `withdraw_disclosure_consent` | Proof's issuer | ❌ Rejected | ❌ Rejected | Different active issuer ❌ Rejected | ✅ Accepted |
 
+### admin transfer cancellation (all contracts)
+
+| Entry point | Required authority | Missing | Wrong (attacker) | Authorized | Notes |
+|---|---|---|---|---|---|
+| `cancel_admin_transfer` (protocol-config / issuer-registry / proof-registry) | Current admin | ❌ Rejected | ❌ Rejected | ✅ Accepted | Deterministic: `NotFound` when no nomination; `AdminNominationExpired` when expired (use cleanup); replay after success => `NotFound`. No state/event on unauthorized/invalid replay. |
+
 ## Read-only entry points (no authorization required)
 
 These are intentionally unauthenticated. Indexers and verifiers depend on

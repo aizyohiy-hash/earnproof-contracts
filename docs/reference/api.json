@@ -61,6 +61,17 @@
       "contract": "issuer-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "apply_issuer_assurance_downgrade",
+      "parameters": "env: Env, issuer_id: BytesN<32>,",
+      "result": "Result<IssuerAssuranceLevelCommitment, IssuerError>",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "approve_upgrade",
       "parameters": "env: Env, proposal_id: BytesN<32>, wasm_hash: BytesN<32>, new_version: u32,",
       "result": "Result<(), ContractError>",
@@ -127,6 +138,28 @@
       "contract": "issuer-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "cancel_issuer_assurance_downgrade",
+      "parameters": "env: Env, issuer_id: BytesN<32>,",
+      "result": "Result<(), IssuerError>",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "cancel_successor_nomination",
+      "parameters": "env: Env, proposal_id: BytesN<32>,",
+      "result": "Result<(), IssuerError>",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "cleanup_expired_admin_transfer",
       "parameters": "env: Env",
       "result": "Result<(), ContractError>",
@@ -141,6 +174,28 @@
       "name": "complete_layout_migration",
       "parameters": "env: Env, target_layout: u32,",
       "result": "Result<StorageLayoutStatus, ContractError>",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "event_schema_bounds",
+      "parameters": "_env: Env",
+      "result": "EventSchemaBounds",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "event_schema_version",
+      "parameters": "_env: Env",
+      "result": "u32",
       "source": "contracts/issuer-registry/src/lib.rs",
       "storage_effect": "documented in lifecycle specification"
     },
@@ -215,6 +270,28 @@
       "contract": "issuer-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_assurance_downgrade_cooldown",
+      "parameters": "env: Env",
+      "result": "u32",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_build_features",
+      "parameters": "_env: Env",
+      "result": "BuildFeatures",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "get_capabilities",
       "parameters": "env: Env",
       "result": "ContractCapabilities",
@@ -226,9 +303,9 @@
       "contract": "issuer-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
-      "name": "get_compromised_key_history",
-      "parameters": "env: Env, issuer_id: BytesN<32>, cursor: u32, limit: u32,",
-      "result": "Result<Vec<CompromisedSigningKeyRecord>, IssuerError>",
+      "name": "get_capacity_envelope",
+      "parameters": "env: Env",
+      "result": "CapacityEnvelope",
       "source": "contracts/issuer-registry/src/lib.rs",
       "storage_effect": "read-only"
     },
@@ -237,9 +314,20 @@
       "contract": "issuer-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
-      "name": "get_compromised_signing_key",
-      "parameters": "env: Env, issuer_id: BytesN<32>, key_hash: BytesN<32>, algorithm: u32,",
-      "result": "Option<CompromisedSigningKeyRecord>",
+      "name": "get_checkpoint_envelope",
+      "parameters": "env: Env",
+      "result": "Result<CheckpointEnvelope, ContractError>",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_compromised_key_history",
+      "parameters": "env: Env, issuer_id: BytesN<32>, cursor: u32, limit: u32,",
+      "result": "Result<Vec<CompromisedSigningKeyRecord>, IssuerError>",
       "source": "contracts/issuer-registry/src/lib.rs",
       "storage_effect": "read-only"
     },
@@ -292,6 +380,17 @@
       "contract": "issuer-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_dependencies",
+      "parameters": "env: Env",
+      "result": "Vec<Address>",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "get_deployment_identity",
       "parameters": "env: Env",
       "result": "Option<DeploymentIdentity>",
@@ -306,6 +405,17 @@
       "name": "get_earliest_reactivation",
       "parameters": "env: Env, issuer_id_hash: BytesN<32>",
       "result": "u64",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_error_catalog_version",
+      "parameters": "_env: Env",
+      "result": "ErrorCatalogDescriptor",
       "source": "contracts/issuer-registry/src/lib.rs",
       "storage_effect": "read-only"
     },
@@ -347,6 +457,17 @@
       "contract": "issuer-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_history_envelope",
+      "parameters": "env: Env",
+      "result": "HistoryEnvelope",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "get_instance_ttl_status",
       "parameters": "env: Env",
       "result": "TtlStatus",
@@ -372,6 +493,17 @@
       "name": "get_issuer_assurance_at_sequence",
       "parameters": "env: Env, issuer_id: BytesN<32>, sequence: u32,",
       "result": "Option<IssuerAssuranceLevelCommitment>",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_issuer_assurance_downgrade_state",
+      "parameters": "env: Env, issuer_id: BytesN<32>,",
+      "result": "AssuranceDowngradeState",
       "source": "contracts/issuer-registry/src/lib.rs",
       "storage_effect": "read-only"
     },
@@ -424,6 +556,17 @@
       "contract": "issuer-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_issuer_id_for_address",
+      "parameters": "env: Env, address: Address",
+      "result": "Option<BytesN<32>>",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "get_issuer_policy_commitments",
       "parameters": "env: Env, issuer_id: BytesN<32>,",
       "result": "Option<IssuerPolicyCommitments>",
@@ -460,6 +603,17 @@
       "name": "get_issuer_signing_key_state",
       "parameters": "env: Env, issuer_id: BytesN<32>, key_hash: BytesN<32>, algorithm: u32,",
       "result": "Option<SigningKeyLifecycleRecord>",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_issuer_signing_key_state",
+      "parameters": "env: Env, issuer_id: BytesN<32>, key_hash: BytesN<32>, algorithm: u32,",
+      "result": "Option<CompromisedSigningKeyRecord>",
       "source": "contracts/issuer-registry/src/lib.rs",
       "storage_effect": "read-only"
     },
@@ -512,9 +666,42 @@
       "contract": "issuer-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_migration_checkpoint",
+      "parameters": "env: Env",
+      "result": "Option<MigrationCheckpoint>",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "get_migration_status",
       "parameters": "env: Env",
       "result": "Option<MigrationStatus>",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_nonce_domain",
+      "parameters": "env: Env, operation: Symbol",
+      "result": "BytesN<32>",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_pending_issuer_assurance_downgrade",
+      "parameters": "env: Env, issuer_id: BytesN<32>,",
+      "result": "Option<PendingIssuerAssuranceDowngrade>",
       "source": "contracts/issuer-registry/src/lib.rs",
       "storage_effect": "read-only"
     },
@@ -600,6 +787,17 @@
       "contract": "issuer-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_signed_intent_domain",
+      "parameters": "env: Env, operation: Symbol",
+      "result": "BytesN<32>",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "get_signing_key_lifecycle",
       "parameters": "env: Env, issuer_id: BytesN<32>, cursor: u64, limit: u32,",
       "result": "Result<Vec<SigningKeyLifecycleRecord>, IssuerError>",
@@ -636,6 +834,61 @@
       "name": "get_successor",
       "parameters": "env: Env",
       "result": "Option<Address>",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_successor_activation_delay",
+      "parameters": "env: Env",
+      "result": "u32",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_successor_epoch",
+      "parameters": "env: Env",
+      "result": "u64",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_successor_status",
+      "parameters": "env: Env",
+      "result": "SuccessorStatus",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_suspension_authority",
+      "parameters": "env: Env, issuer_id_hash: BytesN<32>,",
+      "result": "Option<SuspensionAuthority>",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_upgrade_precondition",
+      "parameters": "env: Env",
+      "result": "Option<BytesN<32>>",
       "source": "contracts/issuer-registry/src/lib.rs",
       "storage_effect": "read-only"
     },
@@ -723,6 +976,17 @@
       "failure_atomicity": "Soroban invocation rollback",
       "name": "is_decommissioned",
       "parameters": "env: Env",
+      "result": "bool",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "is_event_schema_supported",
+      "parameters": "_env: Env, version: u32",
       "result": "bool",
       "source": "contracts/issuer-registry/src/lib.rs",
       "storage_effect": "read-only"
@@ -864,6 +1128,17 @@
       "contract": "issuer-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "record_signing_key_compromise",
+      "parameters": "env: Env, issuer_id: BytesN<32>, key_hash: BytesN<32>, algorithm: u32,",
+      "result": "Result<SigningKeyLifecycleRecord, IssuerError>",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "refresh_instance_ttl",
       "parameters": "env: Env",
       "result": "Result<TtlStatus, ContractError>",
@@ -889,6 +1164,17 @@
       "name": "remove_governance_role",
       "parameters": "env: Env, role: GovernanceRole, address: Address,",
       "result": "Result<(), ContractError>",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "resume_migration",
+      "parameters": "env: Env, checkpoint: MigrationCheckpoint,",
+      "result": "Result<MigrationStatus, ContractError>",
       "source": "contracts/issuer-registry/src/lib.rs",
       "storage_effect": "documented in lifecycle specification"
     },
@@ -944,6 +1230,28 @@
       "name": "rotate_issuer_address",
       "parameters": "env: Env, issuer_id_hash: BytesN<32>, new_address: Address,",
       "result": "Result<(), IssuerError>",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "schedule_issuer_assurance_downgrade",
+      "parameters": "env: Env, issuer_id: BytesN<32>, commitment_version: u32, target_assurance_level: u32, effective_ledger: u32,",
+      "result": "Result<PendingIssuerAssuranceDowngrade, IssuerError>",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "set_assurance_downgrade_cooldown",
+      "parameters": "env: Env, cooldown_ledgers: u32,",
+      "result": "Result<(), ContractError>",
       "source": "contracts/issuer-registry/src/lib.rs",
       "storage_effect": "documented in lifecycle specification"
     },
@@ -1029,6 +1337,17 @@
       "contract": "issuer-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "set_successor_activation_delay",
+      "parameters": "env: Env, delay: u32",
+      "result": "Result<(), IssuerError>",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "suspend_issuer",
       "parameters": "env: Env, proposal_id: BytesN<32>, issuer_id_hash: BytesN<32>, reason_commitment: BytesN<32>,",
       "result": "Result<(), IssuerError>",
@@ -1042,6 +1361,28 @@
       "failure_atomicity": "Soroban invocation rollback",
       "name": "suspend_issuer_by_role",
       "parameters": "env: Env, proposal_id: BytesN<32>, issuer_id_hash: BytesN<32>, reason_commitment: BytesN<32>, actor: Address,",
+      "result": "Result<(), IssuerError>",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "suspend_issuers",
+      "parameters": "env: Env, issuer_id_hashes: Vec<BytesN<32>>, incident_commitment: BytesN<32>,",
+      "result": "Result<(), IssuerError>",
+      "source": "contracts/issuer-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "issuer-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "suspend_issuers",
+      "parameters": "env: Env, issuer_id_hashes: Vec<BytesN<32>>, incident_commitment: BytesN<32>,",
       "result": "Result<(), IssuerError>",
       "source": "contracts/issuer-registry/src/lib.rs",
       "storage_effect": "documented in lifecycle specification"
@@ -1106,6 +1447,17 @@
       "contract": "proof-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "acknowledge_activation",
+      "parameters": "env: Env, proof_id_hash: BytesN<32>, activator: Address,",
+      "result": "Result<(), ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "acknowledge_pause",
       "parameters": "env: Env, scope: PauseScope, acknowledgement_hash: BytesN<32>, actor: Address,",
       "result": "Result<PauseAcknowledgementRecord, ContractError>",
@@ -1130,6 +1482,17 @@
       "failure_atomicity": "Soroban invocation rollback",
       "name": "admin_revoke_proof",
       "parameters": "env: Env, proof_id_hash: BytesN<32>",
+      "result": "Result<(), ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "admin_revoke_proof_at_policy",
+      "parameters": "env: Env, proof_id_hash: BytesN<32>, expected_policy_version: u32,",
       "result": "Result<(), ProofError>",
       "source": "contracts/proof-registry/src/lib.rs",
       "storage_effect": "documented in lifecycle specification"
@@ -1183,6 +1546,28 @@
       "contract": "proof-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "authorize_proof_expiry_extension",
+      "parameters": "env: Env, proof_id_hash: BytesN<32>, expected_expires_at: u64, new_expires_at: u64, reason_code: u32,",
+      "result": "Result<ProofExpiryExtension, ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "authorize_subject_actor",
+      "parameters": "env: Env, proof_id_hash: BytesN<32>, actor: Address,",
+      "result": "Result<(), ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "begin_decommission_grace",
       "parameters": "env: Env, grace_ledgers: u32,",
       "result": "Result<DecommissionState, ContractError>",
@@ -1208,6 +1593,17 @@
       "name": "begin_migration",
       "parameters": "env: Env, target_contract_version: u32, total_items: u32,",
       "result": "Result<MigrationStatus, ContractError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "bind_participant_commitment",
+      "parameters": "env: Env, participant: Address, commitment: BytesN<32>,",
+      "result": "Result<(), ProofError>",
       "source": "contracts/proof-registry/src/lib.rs",
       "storage_effect": "documented in lifecycle specification"
     },
@@ -1249,9 +1645,75 @@
       "contract": "proof-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "cancel_successor_nomination",
+      "parameters": "env: Env",
+      "result": "Result<(), ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "cleanup_expired_admin_transfer",
       "parameters": "env: Env",
       "result": "Result<(), ContractError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "commit_disclosure_consent",
+      "parameters": "env: Env, proof_id_hash: BytesN<32>, policy_hash: BytesN<32>, receipt_version: u32, receipt_hash: BytesN<32>,",
+      "result": "Result<BytesN<32>, ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "commit_disclosure_consent",
+      "parameters": "env: Env, proof_id_hash: BytesN<32>, policy_hash: BytesN<32>, receipt_version: u32, receipt_hash: BytesN<32>,",
+      "result": "Result<BytesN<32>, ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "commit_disclosure_consent",
+      "parameters": "env: Env, proof_id_hash: BytesN<32>, policy_hash: BytesN<32>, receipt_version: u32, receipt_hash: BytesN<32>,",
+      "result": "Result<BytesN<32>, ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "commit_event_accumulator_checkpoint",
+      "parameters": "env: Env, domain: EventDomain,",
+      "result": "Result<EventAccumulatorCheckpoint, ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "commit_evidence_bundle",
+      "parameters": "env: Env, proof_id_hash: BytesN<32>, bundle: EvidenceBundleCommitment,",
+      "result": "Result<(), ProofError>",
       "source": "contracts/proof-registry/src/lib.rs",
       "storage_effect": "documented in lifecycle specification"
     },
@@ -1271,11 +1733,55 @@
       "contract": "proof-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "event_schema_bounds",
+      "parameters": "_env: Env",
+      "result": "EventSchemaBounds",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "event_schema_version",
+      "parameters": "_env: Env",
+      "result": "u32",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "finalize_decommission",
       "parameters": "env: Env",
       "result": "Result<DecommissionState, ContractError>",
       "source": "contracts/proof-registry/src/lib.rs",
       "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_activation_acknowledgement",
+      "parameters": "env: Env, proof_id_hash: BytesN<32>,",
+      "result": "Result<ActivationAcknowledgement, ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_activation_blocker",
+      "parameters": "env: Env, proof_id_hash: BytesN<32>,",
+      "result": "Result<Option<ActivationBlocker>, ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
     },
     {
       "authorization": "none",
@@ -1315,9 +1821,64 @@
       "contract": "proof-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_authority_policy_version",
+      "parameters": "env: Env",
+      "result": "u32",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_build_features",
+      "parameters": "_env: Env",
+      "result": "BuildFeatures",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "get_capabilities",
       "parameters": "env: Env",
       "result": "ContractCapabilities",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_capacity_envelope",
+      "parameters": "env: Env",
+      "result": "CapacityEnvelope",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_checkpoint_envelope",
+      "parameters": "env: Env",
+      "result": "Result<CheckpointEnvelope, ContractError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_committed_event_accumulator_checkpoint",
+      "parameters": "env: Env, domain: EventDomain,",
+      "result": "Option<EventAccumulatorCheckpoint>",
       "source": "contracts/proof-registry/src/lib.rs",
       "storage_effect": "read-only"
     },
@@ -1348,6 +1909,39 @@
       "contract": "proof-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_consent_withdrawal",
+      "parameters": "env: Env, sequence: u64",
+      "result": "Option<ConsentWithdrawalRecord>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_consent_withdrawal_count",
+      "parameters": "env: Env",
+      "result": "u64",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_consent_withdrawals",
+      "parameters": "env: Env, from_sequence: u64, limit: u32,",
+      "result": "Result<Vec<ConsentWithdrawalRecord>, ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "get_contract_version",
       "parameters": "env: Env",
       "result": "u32",
@@ -1362,6 +1956,50 @@
       "name": "get_decommission_state",
       "parameters": "env: Env",
       "result": "DecommissionState",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_dependencies",
+      "parameters": "env: Env",
+      "result": "Vec<Address>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_dependencies",
+      "parameters": "env: Env",
+      "result": "Vec<Address>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_dependencies",
+      "parameters": "env: Env",
+      "result": "Vec<Address>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_dependencies",
+      "parameters": "env: Env",
+      "result": "Vec<Address>",
       "source": "contracts/proof-registry/src/lib.rs",
       "storage_effect": "read-only"
     },
@@ -1403,9 +2041,64 @@
       "contract": "proof-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_dispute_resolver_commitment",
+      "parameters": "env: Env, resolver: Address",
+      "result": "Option<BytesN<32>>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_error_catalog_version",
+      "parameters": "_env: Env",
+      "result": "ErrorCatalogDescriptor",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_event_accumulator_checkpoint",
+      "parameters": "env: Env, domain: EventDomain,",
+      "result": "Result<EventAccumulatorCheckpoint, ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_event_sequence_range",
+      "parameters": "env: Env, domain: EventDomain,",
+      "result": "Result<EventSequenceRange, ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "get_genesis",
       "parameters": "env: Env",
       "result": "Result<GenesisRecord, ContractError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_history_envelope",
+      "parameters": "env: Env",
+      "result": "HistoryEnvelope",
       "source": "contracts/proof-registry/src/lib.rs",
       "storage_effect": "read-only"
     },
@@ -1447,6 +2140,17 @@
       "contract": "proof-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_latest_batch_commitment",
+      "parameters": "env: Env",
+      "result": "Option<BatchCommitment>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "get_latest_upgrade_receipt",
       "parameters": "env: Env",
       "result": "Option<UpgradeReceipt>",
@@ -1458,9 +2162,31 @@
       "contract": "proof-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_migration_checkpoint",
+      "parameters": "env: Env",
+      "result": "Option<MigrationCheckpoint>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "get_migration_status",
       "parameters": "env: Env",
       "result": "Option<MigrationStatus>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_nonce_domain",
+      "parameters": "env: Env, operation: Symbol",
+      "result": "BytesN<32>",
       "source": "contracts/proof-registry/src/lib.rs",
       "storage_effect": "read-only"
     },
@@ -1502,9 +2228,42 @@
       "contract": "proof-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_proof_evidence_bundle",
+      "parameters": "env: Env, proof_id_hash: BytesN<32>,",
+      "result": "Result<Option<EvidenceBundleCommitment>, ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_proof_expiry_extension",
+      "parameters": "env: Env, proof_id_hash: BytesN<32>,",
+      "result": "Option<ProofExpiryExtension>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "get_proof_payload",
       "parameters": "env: Env, proof_id_hash: BytesN<32>,",
       "result": "Result<ProofPayloadRecord, ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_proof_policy_versions",
+      "parameters": "env: Env, proof_id_hash: BytesN<32>,",
+      "result": "Result<ProofPolicyVersions, ProofError>",
       "source": "contracts/proof-registry/src/lib.rs",
       "storage_effect": "read-only"
     },
@@ -1579,9 +2338,42 @@
       "contract": "proof-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_resolver_conflict",
+      "parameters": "env: Env, proof_id_hash: BytesN<32>, resolver: Address,",
+      "result": "Result<Option<ConflictRole>, ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_revocation_authority",
+      "parameters": "env: Env, proof_id_hash: BytesN<32>,",
+      "result": "Result<RevocationAuthority, ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "get_schema_rate_limit_usage",
       "parameters": "env: Env, schema: u32,",
       "result": "Result<SchemaRateLimitUsage, ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_signed_intent_domain",
+      "parameters": "env: Env, operation: Symbol",
+      "result": "BytesN<32>",
       "source": "contracts/proof-registry/src/lib.rs",
       "storage_effect": "read-only"
     },
@@ -1604,6 +2396,28 @@
       "name": "get_successor",
       "parameters": "env: Env",
       "result": "Option<Address>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_successor_activation_delay",
+      "parameters": "env: Env",
+      "result": "u32",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_successor_status",
+      "parameters": "env: Env",
+      "result": "SuccessorStatus",
       "source": "contracts/proof-registry/src/lib.rs",
       "storage_effect": "read-only"
     },
@@ -1656,8 +2470,52 @@
       "contract": "proof-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_upgrade_precondition",
+      "parameters": "env: Env",
+      "result": "Option<BytesN<32>>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "has_capability",
       "parameters": "_env: Env, capability: u32",
+      "result": "bool",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "has_consent_receipt_commitment",
+      "parameters": "env: Env, commitment_hash: BytesN<32>",
+      "result": "bool",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "has_consent_receipt_commitment",
+      "parameters": "env: Env, commitment_hash: BytesN<32>",
+      "result": "bool",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "has_consent_receipt_commitment",
+      "parameters": "env: Env, commitment_hash: BytesN<32>",
       "result": "bool",
       "source": "contracts/proof-registry/src/lib.rs",
       "storage_effect": "documented in lifecycle specification"
@@ -1707,6 +2565,17 @@
       "storage_effect": "documented in lifecycle specification"
     },
     {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "is_activation_delegate",
+      "parameters": "env: Env, issuer: Address, delegate: Address",
+      "result": "bool",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
       "authorization": "none",
       "contract": "proof-registry",
       "event_effect": "none unless documented in lifecycle specification",
@@ -1744,8 +2613,30 @@
       "contract": "proof-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "is_consent_withdrawn",
+      "parameters": "env: Env, proof_id_hash: BytesN<32>, policy_hash: BytesN<32>,",
+      "result": "bool",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "is_decommissioned",
       "parameters": "env: Env",
+      "result": "bool",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "is_event_schema_supported",
+      "parameters": "_env: Env, version: u32",
       "result": "bool",
       "source": "contracts/proof-registry/src/lib.rs",
       "storage_effect": "read-only"
@@ -1909,6 +2800,28 @@
       "contract": "proof-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "preflight_register_proofs_batch",
+      "parameters": "env: Env, entries: Vec<ProofRegistrationInput>,",
+      "result": "Result<BatchValidationResult, ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "preflight_revoke_proofs_batch",
+      "parameters": "env: Env, proof_id_hashes: Vec<BytesN<32>>,",
+      "result": "BatchValidationResult",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "proof_validity",
       "parameters": "env: Env, proof_id_hash: BytesN<32>",
       "result": "ProofValidity",
@@ -1931,8 +2844,41 @@
       "contract": "proof-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "register_dispute_resolver",
+      "parameters": "env: Env, resolver: Address, commitment: BytesN<32>,",
+      "result": "Result<(), ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "register_proof",
       "parameters": "env: Env, proof_id_hash: BytesN<32>, commitment_hash: BytesN<32>, issuer_address: Address, schema_version: u32, expires_at: u64, predecessor_id_hash: Option<BytesN<32>>, proof_type: BytesN<32>,",
+      "result": "Result<(), ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "register_proof_typed",
+      "parameters": "env: Env, proof_id_hash: BytesN<32>, commitment_hash: BytesN<32>, issuer_address: Address, schema_version: u32, expires_at: u64, proof_type: BytesN<32>,",
+      "result": "Result<(), ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "register_proof_typed_payload",
+      "parameters": "env: Env, proof_id_hash: BytesN<32>, commitment_hash: BytesN<32>, issuer_address: Address, schema_version: u32, expires_at: u64, proof_type: BytesN<32>, payload: Bytes,",
       "result": "Result<(), ProofError>",
       "source": "contracts/proof-registry/src/lib.rs",
       "storage_effect": "documented in lifecycle specification"
@@ -1986,18 +2932,7 @@
       "contract": "proof-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
-      "name": "register_proofs_batch",
-      "parameters": "env: Env, entries: Vec<ProofRegistrationInput>, issuer_address: Address,",
-      "result": "Result<(), ProofError>",
-      "source": "contracts/proof-registry/src/lib.rs",
-      "storage_effect": "documented in lifecycle specification"
-    },
-    {
-      "authorization": "current admin",
-      "contract": "proof-registry",
-      "event_effect": "none unless documented in lifecycle specification",
-      "failure_atomicity": "Soroban invocation rollback",
-      "name": "register_typed_proof",
+      "name": "register_proof_with_type_identifier",
       "parameters": "env: Env, proof_id_hash: BytesN<32>, commitment_hash: BytesN<32>, issuer_address: Address, schema_version: u32, expires_at: u64, proof_type: BytesN<32>,",
       "result": "Result<(), ProofError>",
       "source": "contracts/proof-registry/src/lib.rs",
@@ -2008,8 +2943,41 @@
       "contract": "proof-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
-      "name": "register_typed_proof_payload",
+      "name": "register_proof_with_type_identifier",
+      "parameters": "&self, proof_id_hash: &BytesN<32>, commitment_hash: &BytesN<32>, issuer_address: &Address, schema_version: &u32, expires_at: &u64, proof_type: &BytesN<32>,",
+      "result": "()",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "register_proof_with_type_identifier_and_payload",
       "parameters": "env: Env, proof_id_hash: BytesN<32>, commitment_hash: BytesN<32>, issuer_address: Address, schema_version: u32, expires_at: u64, proof_type: BytesN<32>, payload: Bytes,",
+      "result": "Result<(), ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "register_proof_with_type_identifier_and_payload",
+      "parameters": "&self, proof_id_hash: &BytesN<32>, commitment_hash: &BytesN<32>, issuer_address: &Address, schema_version: &u32, expires_at: &u64, _proof_type: &BytesN<32>, payload: &Bytes,",
+      "result": "()",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "register_proofs_batch",
+      "parameters": "env: Env, entries: Vec<ProofRegistrationInput>, issuer_address: Address,",
       "result": "Result<(), ProofError>",
       "source": "contracts/proof-registry/src/lib.rs",
       "storage_effect": "documented in lifecycle specification"
@@ -2030,6 +2998,28 @@
       "contract": "proof-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "reject_dispute_as",
+      "parameters": "env: Env, proof_id_hash: BytesN<32>, resolver: Address,",
+      "result": "Result<(), ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "remove_dispute_resolver",
+      "parameters": "env: Env, resolver: Address",
+      "result": "Result<(), ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "resolve_dispute",
       "parameters": "env: Env, proof_id_hash: BytesN<32>",
       "result": "Result<(), ProofError>",
@@ -2041,8 +3031,41 @@
       "contract": "proof-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "resolve_dispute_as",
+      "parameters": "env: Env, proof_id_hash: BytesN<32>, resolver: Address,",
+      "result": "Result<(), ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "resume_migration",
+      "parameters": "env: Env, checkpoint: MigrationCheckpoint,",
+      "result": "Result<MigrationStatus, ContractError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "revoke_proof",
       "parameters": "env: Env, proof_id_hash: BytesN<32>",
+      "result": "Result<(), ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "revoke_proof_at_policy",
+      "parameters": "env: Env, proof_id_hash: BytesN<32>, expected_policy_version: u32,",
       "result": "Result<(), ProofError>",
       "source": "contracts/proof-registry/src/lib.rs",
       "storage_effect": "documented in lifecycle specification"
@@ -2077,6 +3100,39 @@
       "name": "revoke_upgrade_approval",
       "parameters": "env: Env",
       "result": "Result<(), ContractError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "set_activation_delegate",
+      "parameters": "env: Env, issuer: Address, delegate: Address, enabled: bool,",
+      "result": "Result<(), ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "set_authority_policy_version",
+      "parameters": "env: Env, new_version: u32",
+      "result": "Result<(), ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "set_dependencies",
+      "parameters": "env: Env, dependencies: Vec<Address>",
+      "result": "()",
       "source": "contracts/proof-registry/src/lib.rs",
       "storage_effect": "documented in lifecycle specification"
     },
@@ -2140,6 +3196,39 @@
       "contract": "proof-registry",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "set_successor_activation_delay",
+      "parameters": "env: Env, delay: u32",
+      "result": "Result<(), ProofError>",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "try_register_proof_with_type_identifier",
+      "parameters": "&self, proof_id_hash: &BytesN<32>, commitment_hash: &BytesN<32>, issuer_address: &Address, schema_version: &u32, expires_at: &u64, proof_type: &BytesN<32>,",
+      "result": "Result< Result<(), soroban_sdk::ConversionError>, Result<ProofError, soroban_sdk::InvokeError>, >",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "try_register_proof_with_type_identifier_and_payload",
+      "parameters": "&self, proof_id_hash: &BytesN<32>, commitment_hash: &BytesN<32>, issuer_address: &Address, schema_version: &u32, expires_at: &u64, _proof_type: &BytesN<32>, payload: &Bytes,",
+      "result": "Result< Result<(), soroban_sdk::ConversionError>, Result<ProofError, soroban_sdk::InvokeError>, >",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "unpause_scope",
       "parameters": "env: Env, scope: PauseScope",
       "result": "Result<(), ProofError>",
@@ -2154,6 +3243,17 @@
       "name": "upgrade_contract",
       "parameters": "env: Env, wasm_hash: BytesN<32>",
       "result": "()",
+      "source": "contracts/proof-registry/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "proof-registry",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "withdraw_disclosure_consent",
+      "parameters": "env: Env, proof_id_hash: BytesN<32>, policy_hash: BytesN<32>, expected_sequence: u64, reason_code: u32, withdrawal_hash: BytesN<32>,",
+      "result": "Result<ConsentWithdrawalRecord, ProofError>",
       "source": "contracts/proof-registry/src/lib.rs",
       "storage_effect": "documented in lifecycle specification"
     },
@@ -2187,6 +3287,28 @@
       "name": "acknowledge_pause",
       "parameters": "env: Env, scope: PauseScope, acknowledgement_hash: BytesN<32>, actor: Address,",
       "result": "Result<PauseAcknowledgementRecord, ContractError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "activate_guardian_rotation",
+      "parameters": "env: Env",
+      "result": "Result<EmergencyFastTrackPolicy, ContractError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "activate_hash_algorithm",
+      "parameters": "env: Env, algorithm_id: u32",
+      "result": "Result<(), ProtocolConfigError>",
       "source": "contracts/protocol-config/src/lib.rs",
       "storage_effect": "documented in lifecycle specification"
     },
@@ -2241,6 +3363,28 @@
       "failure_atomicity": "Soroban invocation rollback",
       "name": "approve_emergency_action",
       "parameters": "env: Env, proposal_id: BytesN<32>, guardian: Address,",
+      "result": "Result<(), ContractError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "approve_hash_algorithm",
+      "parameters": "env: Env, algorithm_id: u32",
+      "result": "Result<(), ProtocolConfigError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "approve_multi_action",
+      "parameters": "env: Env, proposal_id: BytesN<32>, signer: Address,",
       "result": "Result<(), ContractError>",
       "source": "contracts/protocol-config/src/lib.rs",
       "storage_effect": "documented in lifecycle specification"
@@ -2305,6 +3449,17 @@
       "contract": "protocol-config",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "approve_upgrade_with_source_attestation",
+      "parameters": "env: Env, wasm_hash: BytesN<32>, new_version: u32, source_attestation_hash: BytesN<32>,",
+      "result": "Result<UpgradeSourceAttestation, ContractError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "begin_decommission_grace",
       "parameters": "env: Env, grace_ledgers: u32,",
       "result": "Result<DecommissionState, ContractError>",
@@ -2330,6 +3485,28 @@
       "name": "begin_migration",
       "parameters": "env: Env, target_contract_version: u32, total_items: u32,",
       "result": "Result<MigrationStatus, ContractError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "can_create_commitment",
+      "parameters": "env: Env, algorithm_id: u32",
+      "result": "bool",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "can_verify_commitment",
+      "parameters": "env: Env, algorithm_id: u32",
+      "result": "bool",
       "source": "contracts/protocol-config/src/lib.rs",
       "storage_effect": "documented in lifecycle specification"
     },
@@ -2371,6 +3548,39 @@
       "contract": "protocol-config",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "cancel_multi_action",
+      "parameters": "env: Env, proposal_id: BytesN<32>,",
+      "result": "Result<(), ContractError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "cancel_successor_nomination",
+      "parameters": "env: Env",
+      "result": "Result<(), ContractError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "check_hash_algorithm",
+      "parameters": "env: Env, algorithm_id: u32, for_creation: bool,",
+      "result": "Result<(), ProtocolConfigError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "cleanup_expired_admin_transfer",
       "parameters": "env: Env",
       "result": "Result<(), ContractError>",
@@ -2382,9 +3592,42 @@
       "contract": "protocol-config",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "commit_build_provenance_root",
+      "parameters": "env: Env, source_revision: BytesN<32>, build_recipe: BytesN<32>, toolchain: BytesN<32>, artifact_hash: BytesN<32>,",
+      "result": "Result<BuildProvenanceRoot, ContractError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "commit_event_accumulator_checkpoint",
+      "parameters": "env: Env, domain: EventDomain,",
+      "result": "Result<EventAccumulatorCheckpoint, ContractError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "complete_layout_migration",
       "parameters": "env: Env, target_layout: u32,",
       "result": "Result<StorageLayoutStatus, ContractError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "deprecate_hash_algorithm",
+      "parameters": "env: Env, algorithm_id: u32,",
+      "result": "Result<(), ProtocolConfigError>",
       "source": "contracts/protocol-config/src/lib.rs",
       "storage_effect": "documented in lifecycle specification"
     },
@@ -2426,9 +3669,42 @@
       "contract": "protocol-config",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "derive_contract_call_receipt_digest",
+      "parameters": "env: Env, caller: Address, operation: Symbol, arguments_commitment: BytesN<32>, result_code: u32, events_root: BytesN<32>, state_revision: u64,",
+      "result": "BytesN<32>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "derive_critical_action_id",
       "parameters": "env: Env, action: CriticalAction, nonce: u32",
       "result": "BytesN<32>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "event_schema_bounds",
+      "parameters": "_env: Env",
+      "result": "EventSchemaBounds",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "event_schema_version",
+      "parameters": "_env: Env",
+      "result": "u32",
       "source": "contracts/protocol-config/src/lib.rs",
       "storage_effect": "documented in lifecycle specification"
     },
@@ -2449,6 +3725,28 @@
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
       "name": "execute_emergency_action",
+      "parameters": "env: Env, proposal_id: BytesN<32>,",
+      "result": "Result<(), ContractError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "execute_multi_action",
+      "parameters": "env: Env, proposal_id: BytesN<32>,",
+      "result": "Result<(), ContractError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "expire_emergency_authorization",
       "parameters": "env: Env, proposal_id: BytesN<32>,",
       "result": "Result<(), ContractError>",
       "source": "contracts/protocol-config/src/lib.rs",
@@ -2503,9 +3801,97 @@
       "contract": "protocol-config",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_build_features",
+      "parameters": "_env: Env",
+      "result": "BuildFeatures",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_build_provenance_commitment",
+      "parameters": "env: Env",
+      "result": "Option<BytesN<32>>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_build_provenance_root",
+      "parameters": "env: Env",
+      "result": "Option<BuildProvenanceRoot>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "get_capabilities",
       "parameters": "env: Env",
       "result": "ContractCapabilities",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_capacity_envelope",
+      "parameters": "env: Env",
+      "result": "CapacityEnvelope",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_checkpoint_envelope",
+      "parameters": "env: Env",
+      "result": "Result<CheckpointEnvelope, ContractError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_committed_event_accumulator_checkpoint",
+      "parameters": "env: Env, domain: EventDomain,",
+      "result": "Option<EventAccumulatorCheckpoint>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_config_digest",
+      "parameters": "env: Env",
+      "result": "Result<BytesN<32>, ContractError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_config_digest_version",
+      "parameters": "",
+      "result": "u32",
       "source": "contracts/protocol-config/src/lib.rs",
       "storage_effect": "read-only"
     },
@@ -2624,6 +4010,17 @@
       "contract": "protocol-config",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_dependencies",
+      "parameters": "env: Env",
+      "result": "Vec<Address>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "get_deployment_identity",
       "parameters": "env: Env",
       "result": "Option<DeploymentIdentity>",
@@ -2638,6 +4035,17 @@
       "name": "get_dispute_filing_policy",
       "parameters": "env: Env",
       "result": "DisputeFilingPolicy",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_distinct_approval_count",
+      "parameters": "env: Env, proposal_id: BytesN<32>",
+      "result": "u32",
       "source": "contracts/protocol-config/src/lib.rs",
       "storage_effect": "read-only"
     },
@@ -2668,9 +4076,152 @@
       "contract": "protocol-config",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_error_catalog_version",
+      "parameters": "_env: Env",
+      "result": "ErrorCatalogDescriptor",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_event_accumulator_checkpoint",
+      "parameters": "env: Env, domain: EventDomain,",
+      "result": "Result<EventAccumulatorCheckpoint, ContractError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_event_sequence_range",
+      "parameters": "env: Env, domain: EventDomain,",
+      "result": "Result<EventSequenceRange, ContractError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "get_genesis",
       "parameters": "env: Env",
       "result": "Result<GenesisRecord, ContractError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_governance_proposal_count",
+      "parameters": "env: Env",
+      "result": "u32",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_governance_proposals",
+      "parameters": "env: Env, cursor: u32, limit: u32,",
+      "result": "Result<Vec<GovernanceProposalSummary>, ContractError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_governance_proposals_page",
+      "parameters": "env: Env, cursor: u32, limit: u32,",
+      "result": "Result<(Vec<GovernanceProposalSummary>, u32, bool), ContractError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_governance_receipt",
+      "parameters": "env: Env, proposal_id: BytesN<32>,",
+      "result": "Option<GovernanceExecutionReceipt>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_guardian_rotation",
+      "parameters": "env: Env",
+      "result": "Option<GuardianRotationState>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_hash_algorithm",
+      "parameters": "env: Env, algorithm_id: u32",
+      "result": "Option<HashAlgorithmRecord>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_history_envelope",
+      "parameters": "env: Env",
+      "result": "HistoryEnvelope",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_history_retention",
+      "parameters": "env: Env, kind: HistoryKind",
+      "result": "HistoryRetention",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_latest_governance_receipt",
+      "parameters": "env: Env",
+      "result": "Option<GovernanceExecutionReceipt>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_migration_checkpoint",
+      "parameters": "env: Env",
+      "result": "Option<MigrationCheckpoint>",
       "source": "contracts/protocol-config/src/lib.rs",
       "storage_effect": "read-only"
     },
@@ -2693,6 +4244,28 @@
       "name": "get_min_schema_activation_notice",
       "parameters": "env: Env",
       "result": "u64",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_multi_action_proposal",
+      "parameters": "env: Env, proposal_id: BytesN<32>,",
+      "result": "Option<MultiActionProposal>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_nonce_domain",
+      "parameters": "env: Env, operation: Symbol",
+      "result": "NonceDomainPolicy",
       "source": "contracts/protocol-config/src/lib.rs",
       "storage_effect": "read-only"
     },
@@ -2734,6 +4307,39 @@
       "contract": "protocol-config",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_paused_capabilities",
+      "parameters": "env: Env",
+      "result": "PausedCapabilityBitmap",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_policy_envelope",
+      "parameters": "env: Env, version: u32",
+      "result": "Result<PolicyEnvelope, ContractError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_privileged_action_sequence",
+      "parameters": "env: Env, domain: Symbol",
+      "result": "u64",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "get_schema_activation_notice",
       "parameters": "env: Env, version: u32",
       "result": "Option<SchemaActivationNotice>",
@@ -2748,6 +4354,17 @@
       "name": "get_schema_activation_state",
       "parameters": "env: Env, version: u32",
       "result": "SchemaActivationState",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_schema_approval_quorum_snapshot",
+      "parameters": "env: Env, proposal_id: BytesN<32>,",
+      "result": "Option<GovernanceApprovalSnapshot>",
       "source": "contracts/protocol-config/src/lib.rs",
       "storage_effect": "read-only"
     },
@@ -2866,6 +4483,39 @@
       "contract": "protocol-config",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_schema_statuses",
+      "parameters": "env: Env, versions: Vec<u32>,",
+      "result": "Result<Vec<SchemaStatusResult>, ContractError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_signature_scheme_registry",
+      "parameters": "env: Env,",
+      "result": "(Vec<SignatureSchemeRegistryVersion>, CanonicalSignatureConfig)",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_signed_intent_domain",
+      "parameters": "env: Env, operation: Symbol",
+      "result": "BytesN<32>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "get_storage_layout",
       "parameters": "env: Env",
       "result": "StorageLayoutStatus",
@@ -2880,6 +4530,61 @@
       "name": "get_successor",
       "parameters": "env: Env",
       "result": "Option<Address>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_successor_activation_delay",
+      "parameters": "env: Env",
+      "result": "u32",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_successor_epoch",
+      "parameters": "env: Env",
+      "result": "u64",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_successor_status",
+      "parameters": "env: Env",
+      "result": "SuccessorStatus",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_upgrade_precondition",
+      "parameters": "env: Env, wasm_hash: BytesN<32>",
+      "result": "Option<BytesN<32>>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "get_upgrade_source_attestation",
+      "parameters": "env: Env, wasm_hash: BytesN<32>,",
+      "result": "Option<UpgradeSourceAttestation>",
       "source": "contracts/protocol-config/src/lib.rs",
       "storage_effect": "read-only"
     },
@@ -2932,8 +4637,52 @@
       "contract": "protocol-config",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "is_canonical_signature",
+      "parameters": "env: Env, signature: Bytes",
+      "result": "bool",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "is_decommissioned",
       "parameters": "env: Env",
+      "result": "bool",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "is_emergency_authorization_expired",
+      "parameters": "env: Env, proposal_id: BytesN<32>",
+      "result": "bool",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "is_event_schema_supported",
+      "parameters": "_env: Env, version: u32",
+      "result": "bool",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "is_nonce_in_window",
+      "parameters": "nonce: u64, next_nonce: u64, window_size: u64",
       "result": "bool",
       "source": "contracts/protocol-config/src/lib.rs",
       "storage_effect": "read-only"
@@ -3020,6 +4769,17 @@
       "contract": "protocol-config",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "is_upgrade_attestation_bound",
+      "parameters": "env: Env, wasm_hash: BytesN<32>",
+      "result": "bool",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "read-only"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "keepalive_instance",
       "parameters": "env: Env",
       "result": "bool",
@@ -3045,6 +4805,17 @@
       "name": "keepalive_schema_version",
       "parameters": "env: Env, version: u32",
       "result": "bool",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "next_privileged_action_sequence",
+      "parameters": "env: Env, domain: Symbol,",
+      "result": "Result<u64, ContractError>",
       "source": "contracts/protocol-config/src/lib.rs",
       "storage_effect": "documented in lifecycle specification"
     },
@@ -3108,9 +4879,53 @@
       "contract": "protocol-config",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "propose_multi_action",
+      "parameters": "env: Env, batch: MultiActionBatch,",
+      "result": "Result<BytesN<32>, ContractError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "purge_expired_emergency_authorizations",
+      "parameters": "env: Env, proposal_ids: Vec<BytesN<32>>,",
+      "result": "Result<u32, ContractError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "resume_migration",
+      "parameters": "env: Env, checkpoint: MigrationCheckpoint,",
+      "result": "Result<MigrationStatus, ContractError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "revoke_upgrade",
       "parameters": "env: Env, wasm_hash: BytesN<32>",
       "result": "()",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "schedule_guardian_rotation",
+      "parameters": "env: Env, guardians: Vec<Address>, threshold: u32, delay_ledgers: u32,",
+      "result": "Result<GuardianRotationState, ContractError>",
       "source": "contracts/protocol-config/src/lib.rs",
       "storage_effect": "documented in lifecycle specification"
     },
@@ -3174,6 +4989,17 @@
       "contract": "protocol-config",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "set_history_retention",
+      "parameters": "env: Env, kind: HistoryKind, max_entries: u32, expected_revision: u32,",
+      "result": "Result<HistoryRetention, ContractError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "set_min_schema_activation_notice",
       "parameters": "env: Env, minimum_notice_seconds: u64,",
       "result": "Result<(), ContractError>",
@@ -3198,6 +5024,17 @@
       "failure_atomicity": "Soroban invocation rollback",
       "name": "set_pause_acknowledger",
       "parameters": "env: Env, address: Address, enabled: bool,",
+      "result": "Result<(), ContractError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "set_schema_evidence_bundle_policy",
+      "parameters": "env: Env, version: u32, enabled: bool,",
       "result": "Result<(), ContractError>",
       "source": "contracts/protocol-config/src/lib.rs",
       "storage_effect": "documented in lifecycle specification"
@@ -3251,6 +5088,28 @@
       "contract": "protocol-config",
       "event_effect": "none unless documented in lifecycle specification",
       "failure_atomicity": "Soroban invocation rollback",
+      "name": "set_successor_activation_delay",
+      "parameters": "env: Env, delay: u32",
+      "result": "Result<(), ContractError>",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "timelock_for_change",
+      "parameters": "base_delay: u32, risk_increasing: bool",
+      "result": "u32",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
       "name": "unpause",
       "parameters": "env: Env",
       "result": "Result<(), ContractError>",
@@ -3265,6 +5124,17 @@
       "name": "upgrade_contract",
       "parameters": "env: Env, wasm_hash: BytesN<32>",
       "result": "()",
+      "source": "contracts/protocol-config/src/lib.rs",
+      "storage_effect": "documented in lifecycle specification"
+    },
+    {
+      "authorization": "current admin",
+      "contract": "protocol-config",
+      "event_effect": "none unless documented in lifecycle specification",
+      "failure_atomicity": "Soroban invocation rollback",
+      "name": "validate_upgrade_provenance",
+      "parameters": "env: Env, wasm_hash: BytesN<32>, source_attestation_hash: BytesN<32>,",
+      "result": "Result<bool, ContractError>",
       "source": "contracts/protocol-config/src/lib.rs",
       "storage_effect": "documented in lifecycle specification"
     }
@@ -3295,7 +5165,12 @@
         "ApprovalProposalNotFound",
         "ApprovalProposalExpired",
         "InsufficientApprovals",
-        "InvalidApprovalPolicy"
+        "InvalidApprovalPolicy",
+        "InvalidMultiActionBatch",
+        "MultiActionProposalNotFound",
+        "MultiActionProposalExpired",
+        "MultiActionPartialFailure",
+        "MultiActionInsufficientApprovals"
       ]
     },
     {
@@ -3314,6 +5189,7 @@
         "BatchTooLarge",
         "InvalidAssuranceLevel",
         "SequenceOverflow",
+        "AssuranceDowngradeCooldownActive",
         "MaxBelowActiveUsage",
         "ReactivationCooldownActive"
       ]
@@ -3348,7 +5224,17 @@
         "TooManySuccessors",
         "DisputeFilingWindowClosed",
         "UnsupportedNullifierDomain",
-        "DependencyIdentityMismatch"
+        "ConsentReceiptAlreadyCommitted",
+        "ConsentAlreadyWithdrawn",
+        "ConsentWithdrawn",
+        "StaleConsentWithdrawalSequence",
+        "InvalidConsentWithdrawalReason",
+        "UnsupportedEventDomain",
+        "EvidenceBundleUnsupported",
+        "EvidenceBundleZeroCommitment",
+        "EvidenceBundleAlreadyCommitted",
+        "EvidenceBundlesNotEnabled",
+        "DuplicateBatchElement"
       ]
     }
   ],
@@ -3360,6 +5246,22 @@
     {
       "contract": "protocol-config",
       "name": "AdminTransferAccepted"
+    },
+    {
+      "contract": "protocol-config",
+      "name": "GovernanceReceiptCommitted"
+    },
+    {
+      "contract": "protocol-config",
+      "name": "InvariantCheckpointRecorded"
+    },
+    {
+      "contract": "protocol-config",
+      "name": "MigrationFinalCheckpointRecorded"
+    },
+    {
+      "contract": "protocol-config",
+      "name": "InvariantAuditExecuted"
     },
     {
       "contract": "protocol-config",
@@ -3384,6 +5286,18 @@
     {
       "contract": "protocol-config",
       "name": "Unpaused"
+    },
+    {
+      "contract": "protocol-config",
+      "name": "HashAlgorithmApproved"
+    },
+    {
+      "contract": "protocol-config",
+      "name": "HashAlgorithmActivated"
+    },
+    {
+      "contract": "protocol-config",
+      "name": "HashAlgorithmDeprecated"
     },
     {
       "contract": "protocol-config",
@@ -3428,6 +5342,10 @@
     {
       "contract": "protocol-config",
       "name": "ScopedPauseChanged"
+    },
+    {
+      "contract": "protocol-config",
+      "name": "HistoryRetentionSet"
     },
     {
       "contract": "protocol-config",
@@ -3500,6 +5418,30 @@
     {
       "contract": "protocol-config",
       "name": "EmergencyActionExecuted"
+    },
+    {
+      "contract": "protocol-config",
+      "name": "MultiActionProposed"
+    },
+    {
+      "contract": "protocol-config",
+      "name": "MultiActionApproved"
+    },
+    {
+      "contract": "protocol-config",
+      "name": "MultiActionExecutionStarted"
+    },
+    {
+      "contract": "protocol-config",
+      "name": "MultiActionExecuted"
+    },
+    {
+      "contract": "protocol-config",
+      "name": "MultiActionRolledBack"
+    },
+    {
+      "contract": "protocol-config",
+      "name": "MultiActionCancelled"
     },
     {
       "contract": "protocol-config",
@@ -3603,15 +5545,27 @@
     },
     {
       "contract": "issuer-registry",
+      "name": "IssuerSigningKeyCompromised"
+    },
+    {
+      "contract": "issuer-registry",
       "name": "IssuerAssuranceLevelChanged"
     },
     {
       "contract": "issuer-registry",
-      "name": "SigningKeyLifecycleChanged"
+      "name": "AssuranceDowngradeCooldownChanged"
     },
     {
       "contract": "issuer-registry",
-      "name": "IssuerSigningKeyCompromised"
+      "name": "IssuerAssuranceDowngradeScheduled"
+    },
+    {
+      "contract": "issuer-registry",
+      "name": "IssuerAssuranceDowngradeCancelled"
+    },
+    {
+      "contract": "issuer-registry",
+      "name": "SigningKeyLifecycleChanged"
     },
     {
       "contract": "issuer-registry",
@@ -3687,6 +5641,10 @@
     },
     {
       "contract": "proof-registry",
+      "name": "ConsentReceiptCommitted"
+    },
+    {
+      "contract": "proof-registry",
       "name": "ProofArchived"
     },
     {
@@ -3703,7 +5661,15 @@
     },
     {
       "contract": "proof-registry",
+      "name": "BatchCommitted"
+    },
+    {
+      "contract": "proof-registry",
       "name": "ProofRevokedInBatch"
+    },
+    {
+      "contract": "proof-registry",
+      "name": "EvidenceBundleCommitted"
     },
     {
       "contract": "proof-registry",
@@ -3731,23 +5697,31 @@
     },
     {
       "contract": "proof-registry",
+      "name": "ConsentReceiptCommitted"
+    },
+    {
+      "contract": "proof-registry",
+      "name": "ConsentWithdrawn"
+    },
+    {
+      "contract": "proof-registry",
       "name": "ProofRevoked"
     },
     {
       "contract": "proof-registry",
-      "name": "DeploymentDomainSet"
+      "name": "AuthorityPolicyVersionChanged"
     },
     {
       "contract": "proof-registry",
-      "name": "StorageLayoutMigrationStarted"
+      "name": "ProofActivationAcknowledged"
     },
     {
       "contract": "proof-registry",
-      "name": "StorageLayoutMigrated"
+      "name": "ProofExpiryExtended"
     },
     {
       "contract": "proof-registry",
-      "name": "DecommissionGraceStarted"
+      "name": "ConsentReceiptCommitted"
     }
   ],
   "format_version": 1,

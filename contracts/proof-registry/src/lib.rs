@@ -5,36 +5,35 @@
 
 #[allow(unused_imports)]
 use earnproof_shared::{
+    build_feature_flags, build_features, compute_invariant_checkpoint_receipt_hash,
+    consent_withdrawal_commitment,
     deadlines::{is_future_expiry, is_proof_expired, is_reached, is_within_window},
-    build_feature_flags, build_features, BuildFeatures,
-    BatchCommitment, BatchDigest, BatchOperation,
-    consent_withdrawal_commitment, disclosure_consent_commitment, event_checkpoint,
-    signed_intent_domain, EventAccumulatorCheckpoint,
-    is_interface_compatible, AdminTransferState, AdminTransferStatus, ApprovalQuery,
-    ApprovalStatus, ArchivedProofRecord, BatchValidationError, BatchValidationReason,
-    BatchValidationResult, ConsentWithdrawalRecord, ContractError, DisputeActorClass,
-    DisputeFilingAnchor, DisputeFilingEligibility, DisputeFilingPolicy, DisputeFilingStatus,
-    DisputeRecord, DisputeStatus, EventDomain, EventSequenceRange, EvidenceBundleCommitment,
-    GenesisRecord, InterfaceVersion, MigrationStatus, PauseAcknowledgementRecord,
+    disclosure_consent_commitment, event_checkpoint, is_interface_compatible, signed_intent_domain,
+    AdminTransferState, AdminTransferStatus, ApprovalQuery, ApprovalStatus, ArchivedProofRecord,
+    BatchCommitment, BatchDigest, BatchOperation, BatchValidationError, BatchValidationReason,
+    BatchValidationResult, BuildFeatures, ConsentWithdrawalRecord, ContractError,
+    DisputeActorClass, DisputeFilingAnchor, DisputeFilingEligibility, DisputeFilingPolicy,
+    DisputeFilingStatus, DisputeRecord, DisputeStatus, EventAccumulatorCheckpoint, EventDomain,
+    EventSequenceRange, EvidenceBundleCommitment, GenesisRecord, InterfaceVersion,
+    InvariantCheckpointReceipt, MigrationStatus, PauseAcknowledgementRecord,
     PauseAcknowledgementRole, PauseScope, ProofError, ProofPayloadRecord, ProofPolicyVersions,
     ProofRecord, ProofRegistrationInput, ProofStatus, ProofValidity, ProofValidityDetails,
     SchemaPolicy, SchemaRateLimit, SchemaRateLimitUsage, SubjectNullifier, TtlStatus,
     UpgradeApproval, UpgradeApprovalMetadata, UpgradeApprovalRecord, UpgradeHistoryRecord,
-    UpgradeReceipt, ADMIN_TRANSFER_EXPIRY_LEDGERS, BATCH_VALIDATION_RESULT_VERSION,
+    UpgradeReceipt, ADMIN_NOMINATION_COOLDOWN_LEDGERS, ADMIN_TRANSFER_EXPIRY_LEDGERS,
+    BATCH_VALIDATION_RESULT_VERSION,
     CONFIG_DIGEST_VERSION, CONSENT_WITHDRAWAL_REASON_SUBJECT_REQUEST, CONSENT_WITHDRAWAL_VERSION,
-    EVENT_RANGE_VERSION, EVIDENCE_BUNDLE_COMMITMENT_VERSION, ISSUER_POLICY_ENCODING_VERSION,
-    LEGACY_COMMITMENT_ALGORITHM, MAX_CONSENT_WITHDRAWAL_PAGE, MAX_CONSENT_WITHDRAWAL_REASON,
-    MAX_MIGRATION_BATCH, MAX_PAUSE_ACKNOWLEDGEMENT_HISTORY_PAGE, MAX_PROOF_BATCH_SIZE,
-    MIGRATION_STATUS_VERSION, PROOF_POLICY_VERSIONS_VERSION, SHA256_COMMITMENT_ALGORITHM_V1,
-    TTL_EXTEND_TO_LEDGERS, TTL_THRESHOLD_LEDGERS, UPGRADE_APPROVAL_EXPIRY_LEDGERS,
-    UPGRADE_TIMELOCK_LEDGERS,
-    INVARIANT_CHECKPOINT_RECEIPT_VERSION, INVARIANT_STATUS_PASSED, INVARIANT_STATUS_FAILED,
-    INVARIANT_STATUS_BLOCKED, INVARIANT_CHECKPOINT_BUFFER_SIZE,
-    compute_invariant_checkpoint_receipt_hash, InvariantCheckpointReceipt,
+    EVENT_RANGE_VERSION, EVIDENCE_BUNDLE_COMMITMENT_VERSION, INVARIANT_CHECKPOINT_BUFFER_SIZE,
+    INVARIANT_CHECKPOINT_RECEIPT_VERSION, INVARIANT_STATUS_BLOCKED, INVARIANT_STATUS_FAILED,
+    INVARIANT_STATUS_PASSED, ISSUER_POLICY_ENCODING_VERSION, LEGACY_COMMITMENT_ALGORITHM,
+    MAX_CONSENT_WITHDRAWAL_PAGE, MAX_CONSENT_WITHDRAWAL_REASON, MAX_MIGRATION_BATCH,
+    MAX_PAUSE_ACKNOWLEDGEMENT_HISTORY_PAGE, MAX_PROOF_BATCH_SIZE, MIGRATION_STATUS_VERSION,
+    PROOF_POLICY_VERSIONS_VERSION, SHA256_COMMITMENT_ALGORITHM_V1, TTL_EXTEND_TO_LEDGERS,
+    TTL_THRESHOLD_LEDGERS, UPGRADE_APPROVAL_EXPIRY_LEDGERS, UPGRADE_TIMELOCK_LEDGERS,
 };
 use soroban_sdk::{
-    contract, contractclient, contractevent, contractimpl, contracttype, Address, Bytes, BytesN,
-    Env, Symbol, Vec, xdr::ToXdr,
+    contract, contractclient, contractevent, contractimpl, contracttype, xdr::ToXdr, Address,
+    Bytes, BytesN, Env, Symbol, Vec,
 };
 
 /// Minimum `issuer-registry` interface version this contract can bind to.
@@ -159,6 +158,7 @@ enum DataKey {
     PendingAdmin,
     PendingAdminNominatedAt,
     PendingAdminExpiresAt,
+    LastAdminAcceptedAt,
     /// Per-scope pause flag (issue: pause_scope/unpause_scope).
     ScopedPause(PauseScope),
     /// Active timelocked upgrade approval (single-slot, instance storage).
@@ -994,9 +994,10 @@ impl ProofRegistryContract {
         env.storage()
             .instance()
             .set(&DataKey::RegistryEpoch, &0_u32);
-        env.storage()
-            .instance()
-            .set(&DataKey::SuccessorEpoch, &earnproof_shared::SUCCESSOR_EPOCH_MIN);
+        env.storage().instance().set(
+            &DataKey::SuccessorEpoch,
+            &earnproof_shared::SUCCESSOR_EPOCH_MIN,
+        );
         let genesis = GenesisRecord {
             genesis_id: earnproof_shared::compute_genesis_id(&env, "earnproof_proof_registry"),
             initialized_at_ledger: env.ledger().sequence(),
@@ -1877,7 +1878,7 @@ impl ProofRegistryContract {
             sequence_number,
             created_ledger,
             activates_at: 0,
-            evidence_bundle: None,
+            evidence_bundle: MaybeEvidenceBundle::None,
         };
 
         env.storage().persistent().set(&key, &record);
@@ -2115,7 +2116,7 @@ impl ProofRegistryContract {
             sequence_number,
             created_ledger,
             activates_at: 0,
-            evidence_bundle: None,
+            evidence_bundle: MaybeEvidenceBundle::None,
         };
         env.storage().persistent().set(&key, &record);
         Self::extend_proof_key_ttl(env.clone(), &key);
@@ -2286,7 +2287,7 @@ impl ProofRegistryContract {
             predecessor_id_hash: None,
             proof_type: None,
             sequence_number,
-            evidence_bundle: None,
+            evidence_bundle: MaybeEvidenceBundle::None,
         };
 
         env.storage().persistent().set(&key, &record);
@@ -2418,7 +2419,7 @@ impl ProofRegistryContract {
                 predecessor_id_hash: None,
                 proof_type: None,
                 sequence_number,
-                evidence_bundle: None,
+                evidence_bundle: MaybeEvidenceBundle::None,
             };
 
             env.storage().persistent().set(&key, &record);
@@ -2481,7 +2482,7 @@ impl ProofRegistryContract {
             return Err(ProofError::EvidenceBundleUnsupported);
         }
 
-        record.evidence_bundle = Some(bundle.clone());
+        record.evidence_bundle = MaybeEvidenceBundle::Some(bundle.clone());
         env.storage().persistent().set(&key, &record);
         Self::extend_proof_key_ttl(env.clone(), &key);
         let epoch = Self::bump_registry_epoch(&env);
@@ -2501,7 +2502,9 @@ impl ProofRegistryContract {
         env: Env,
         proof_id_hash: BytesN<32>,
     ) -> Result<Option<EvidenceBundleCommitment>, ProofError> {
-        Ok(Self::get_proof(env, proof_id_hash)?.evidence_bundle)
+        Ok(Self::get_proof(env, proof_id_hash)?
+            .evidence_bundle
+            .into_option())
     }
 
     pub fn revoke_proof(env: Env, proof_id_hash: BytesN<32>) -> Result<(), ProofError> {
@@ -3299,9 +3302,44 @@ impl ProofRegistryContract {
         Self::require_auth(&admin);
 
         let nominated_at = env.ledger().sequence();
+        if new_admin == admin {
+            return Err(ContractError::InvalidInput);
+        }
+        if let Some(pending_admin) = env.storage().instance().get::<_, Address>(&DataKey::PendingAdmin) {
+            if pending_admin == new_admin {
+                return Err(ContractError::AlreadyExists);
+            }
+            let previous_nomination: u32 = env
+                .storage()
+                .instance()
+                .get(&DataKey::PendingAdminNominatedAt)
+                .ok_or(ContractError::InvalidState)?;
+            let replacement_at = previous_nomination
+                .checked_add(ADMIN_NOMINATION_COOLDOWN_LEDGERS)
+                .ok_or(ContractError::InvalidTimingConfig)?;
+            if nominated_at < replacement_at {
+                return Err(ContractError::InvalidState);
+            }
+        } else if let Some(accepted_at) = env
+            .storage()
+            .instance()
+            .get::<_, u32>(&DataKey::LastAdminAcceptedAt)
+        {
+            let next_nomination_at = accepted_at
+                .checked_add(ADMIN_NOMINATION_COOLDOWN_LEDGERS)
+                .ok_or(ContractError::InvalidTimingConfig)?;
+            if nominated_at < next_nomination_at {
+                return Err(ContractError::InvalidState);
+            }
+        }
         let expires_at = nominated_at
             .checked_add(ADMIN_TRANSFER_EXPIRY_LEDGERS)
             .ok_or(ContractError::InvalidTimingConfig)?;
+        earnproof_shared::ensure_deadline_outside_auth_expiration_margin(
+            nominated_at,
+            expires_at,
+            earnproof_shared::DEFAULT_AUTH_EXPIRATION_SAFETY_MARGIN_LEDGERS,
+        )?;
         env.storage()
             .instance()
             .set(&DataKey::PendingAdmin, &new_admin);
@@ -3331,6 +3369,9 @@ impl ProofRegistryContract {
         env.storage()
             .instance()
             .set(&DataKey::Admin, &pending_admin);
+        env.storage()
+            .instance()
+            .set(&DataKey::LastAdminAcceptedAt, &env.ledger().sequence());
         Self::clear_admin_nomination(&env);
 
         AdminTransferAccepted {
@@ -3340,16 +3381,24 @@ impl ProofRegistryContract {
         Ok(())
     }
 
+    /// Cancels a pending admin nomination.
+    ///
+    /// Semantics (deterministic): current admin only; requires an existing
+    /// nomination; allowed only while `Pending` (expired nominations use
+    /// `cleanup_expired_admin_transfer`); clears nomination state and emits
+    /// `AdminTransferCancelled`; replay after success fails with `NotFound`.
     pub fn cancel_admin_transfer(env: Env) -> Result<(), ContractError> {
         Self::ensure_not_decommissioned(&env).map_err(|_| ContractError::InvalidState)?;
         let admin = Self::get_admin(env.clone())?;
         Self::require_auth(&admin);
 
-        let pending_admin: Address = env
-            .storage()
-            .instance()
-            .get(&DataKey::PendingAdmin)
-            .ok_or(ContractError::NotFound)?;
+        let status = Self::get_admin_transfer_status(env.clone());
+        match status.state {
+            AdminTransferState::Absent => return Err(ContractError::NotFound),
+            AdminTransferState::Expired => return Err(ContractError::AdminNominationExpired),
+            AdminTransferState::Pending => {}
+        }
+        let pending_admin = status.pending_admin.ok_or(ContractError::NotFound)?;
         Self::clear_admin_nomination(&env);
 
         AdminTransferCancelled {
@@ -3358,6 +3407,17 @@ impl ProofRegistryContract {
         }
         .publish(&env);
         Ok(())
+    }
+
+    pub fn cancel_nomination(env: Env) -> Result<(), ContractError> {
+        Self::cancel_admin_transfer(env)
+    }
+
+    pub fn get_nominee(env: Env) -> Result<Address, ContractError> {
+        env.storage()
+            .instance()
+            .get(&DataKey::PendingAdmin)
+            .ok_or(ContractError::NotFound)
     }
 
     pub fn get_admin_transfer_status(env: Env) -> AdminTransferStatus {
@@ -7271,7 +7331,7 @@ mod test {
             sequence_number: 0,
             created_ledger: 0,
             activates_at: 0,
-            evidence_bundle: None,
+            evidence_bundle: MaybeEvidenceBundle::None,
         };
         env.as_contract(&client.address, || {
             env.storage()
@@ -9084,7 +9144,7 @@ mod test {
             &bytes(&env, 2),
             &issuer,
             &1,
-            &100,  // Short expiration
+            &100, // Short expiration
             &None,
             &bytes(&env, 1),
         );
@@ -9601,6 +9661,33 @@ mod test {
             ProofValidity::Unknown
         );
     }
+
+    
+#[test]
+fn register_proofs_batch_rolls_back_when_later_entry_is_expired() {
+    let (env, client, _pc, _ir, _ir_id) = setup();
+    let issuer = Address::from_str(&env, ISSUER);
+    let now = env.ledger().timestamp();
+
+    let mut batch = soroban_sdk::Vec::new(&env);
+
+    // First entry is valid.
+    batch.push_back(batch_input(&env, 31, 2_000));
+
+    // Second entry is expired.
+    batch.push_back(batch_input(&env, 32, now));
+
+    let result = client.try_register_proofs_batch(&batch, &issuer);
+
+    assert_eq!(result, Err(Ok(ProofError::ProofExpired)));
+
+    // Neither entry should remain registered after the failed batch.
+    assert!(!client.is_valid_proof(&bytes(&env, 31)));
+    assert!(!client.is_valid_proof(&bytes(&env, 32)));
+
+    // Failed registration must not advance the registry epoch.
+    assert_eq!(client.get_registry_epoch(), 0);
+}
 
     #[test]
     fn proof_validity_reports_revoked() {

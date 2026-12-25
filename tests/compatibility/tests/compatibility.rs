@@ -852,6 +852,31 @@ mod golden_tests {
         );
     }
 
+
+    
+#[test]
+fn test_proof_registration_interfaces_remain_available() {
+    let golden = load_golden("proof-registry");
+    let names = function_names(&golden.functions);
+
+    let required_functions = [
+        "register_proofs_batch",
+        "register_proof_with_nullifier",
+        "get_proof_subject_nullifier",
+        "register_proof_with_payload",
+        "get_proof_payload",
+    ];
+
+    for function in required_functions {
+        assert!(
+            names.contains(function),
+            "Existing proof-registry interface '{}' must remain available",
+            function
+        );
+    }
+}
+
+    
     #[test]
     fn test_all_contracts_have_upgrade_governance_functions() {
         let contracts = vec!["protocol-config", "issuer-registry", "proof-registry"];

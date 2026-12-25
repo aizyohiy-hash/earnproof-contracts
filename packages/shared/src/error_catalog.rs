@@ -155,7 +155,7 @@ pub struct ErrorSpec {
 }
 
 /// Every published error, ordered by code.
-pub const ERROR_CATALOG: [ErrorSpec; 70] = [
+pub const ERROR_CATALOG: [ErrorSpec; 78] = [
     ErrorSpec {
         code: 1,
         name: "AlreadyInitialized",
@@ -685,6 +685,18 @@ pub const ERROR_CATALOG: [ErrorSpec; 70] = [
         client_message: "Issuer sequence cannot advance",
     },
     ErrorSpec {
+        code: 215,
+        name: "AssuranceDowngradeCooldownActive",
+        enum_name: "IssuerError",
+        domain: Domain::IssuerRegistry,
+        status: Status::Returned,
+        cause: "A non-emergency issuer assurance downgrade was attempted immediately while a cooldown is configured, scheduled before the minimum notice ledger, or applied before its effective ledger.",
+        retry: Retry::AfterDelay,
+        remediation: "Schedule the downgrade with an effective ledger at or after current ledger plus the configured cooldown, and apply it once that ledger is reached.",
+        http_status: 409,
+        client_message: "Issuer assurance downgrade cooldown is active",
+    },
+    ErrorSpec {
         code: 300,
         name: "ProofAlreadyRegistered",
         enum_name: "ProofError",
@@ -1079,6 +1091,18 @@ pub const ERROR_CATALOG: [ErrorSpec; 70] = [
         remediation: "Query the domain on the contract that emits it: config-change and pause acknowledgements on protocol-config, consent withdrawals on proof-registry.",
         http_status: 400,
         client_message: "Event domain is not supported",
+    },
+    ErrorSpec {
+        code: 339,
+        name: "StalePolicyVersion",
+        enum_name: "ProofError",
+        domain: Domain::ProofRegistry,
+        status: Status::Returned,
+        cause: "Caller supplied a revocation policy version that does not match the registry's current policy version.",
+        retry: Retry::AfterCallerChange,
+        remediation: "Read the current policy version and retry with the matching version.",
+        http_status: 409,
+        client_message: "Policy version is stale",
     },
 ];
 
