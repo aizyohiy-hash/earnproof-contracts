@@ -9662,6 +9662,33 @@ mod test {
         );
     }
 
+    
+#[test]
+fn register_proofs_batch_rolls_back_when_later_entry_is_expired() {
+    let (env, client, _pc, _ir, _ir_id) = setup();
+    let issuer = Address::from_str(&env, ISSUER);
+    let now = env.ledger().timestamp();
+
+    let mut batch = soroban_sdk::Vec::new(&env);
+
+    // First entry is valid.
+    batch.push_back(batch_input(&env, 31, 2_000));
+
+    // Second entry is expired.
+    batch.push_back(batch_input(&env, 32, now));
+
+    let result = client.try_register_proofs_batch(&batch, &issuer);
+
+    assert_eq!(result, Err(Ok(ProofError::ProofExpired)));
+
+    // Neither entry should remain registered after the failed batch.
+    assert!(!client.is_valid_proof(&bytes(&env, 31)));
+    assert!(!client.is_valid_proof(&bytes(&env, 32)));
+
+    // Failed registration must not advance the registry epoch.
+    assert_eq!(client.get_registry_epoch(), 0);
+}
+
     #[test]
     fn proof_validity_reports_revoked() {
         let (env, client, _pc, _ir, _ir_id) = setup();

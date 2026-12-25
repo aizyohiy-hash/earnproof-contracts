@@ -1,9 +1,14 @@
+use earnproof_shared::{
+    compute_subject_nullifier_commitment,
+    IssuerStatus,
+    ProofStatus,
+};
 use earnproof_shared::{IssuerStatus, ProofStatus};
 use issuer_registry::{IssuerRegistryContract, IssuerRegistryContractClient};
 use proof_registry::{ProofRegistryContract, ProofRegistryContractClient};
 use proptest::prelude::*;
 use protocol_config::{ProtocolConfigContract, ProtocolConfigContractClient};
-use soroban_sdk::{testutils::Ledger as _, Address, BytesN, Env};
+use soroban_sdk::{testutils::Ledger as _, Address, BytesN, Env, String};
 
 const ADMIN: &str = "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR";
 const ISSUER: &str = "GCATS5YOVB6ROX2WUNKGNQ2MP3GMXDMKSG2O4N5CLX3A6W4PZGZZI55U";
@@ -232,6 +237,58 @@ proptest! {
         }
     }
 
+#[test]
+fn subject_nullifier_commitments_are_deterministic_and_distinct(
+    first in any::<u8>(),
+    second in any::<u8>(),
+    domain_version in 2_u32..=16,
+) {
+    prop_assume!(first != second);
+
+    let env = Env::default();
+    let issuer = Address::from_str(&env, ISSUER);
+    let domain = String::from_str(&env, "earnproof-property-test");
+
+    let first_subject = bytes(&env, first);
+    let second_subject = bytes(&env, second);
+
+    let first_commitment = compute_subject_nullifier_commitment(
+        &env,
+        &issuer,
+        domain_version,
+        &domain,
+        &first_subject,
+    )
+    .expect("valid first subject should produce a commitment");
+
+    let repeated_commitment = compute_subject_nullifier_commitment(
+        &env,
+        &issuer,
+        domain_version,
+        &domain,
+        &first_subject,
+    )
+    .expect("repeated input should produce a commitment");
+
+    let second_commitment = compute_subject_nullifier_commitment(
+        &env,
+        &issuer,
+        domain_version,
+        &domain,
+        &second_subject,
+    )
+    .expect("valid second subject should produce a commitment");
+
+    // Identical inputs must produce identical commitments.
+    prop_assert_eq!(first_commitment.clone(), repeated_commitment);
+
+    // Different subject inputs should produce different commitments.
+    prop_assert_ne!(first_commitment, second_commitment);
+}
+
+
+
+    
     #[test]
     fn schema_and_admin_rotation_invariants(
         ops in prop::collection::vec(any::<u8>(), 1..20),
